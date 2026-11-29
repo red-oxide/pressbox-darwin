@@ -8,9 +8,13 @@
 version = 1
 
 [[annotations]]
-SPDX-FileCopyrightText  = "2026 Chris Palmer <chris@red-oxide.org>"
+SPDX-FileCopyrightText = "2026 Chris Palmer <chris@red-oxide.org>"
 SPDX-License-Identifier = "MPL-2.0"
-path                    = [".tack/.gitignore", ".tack/pins.lock.json", "Pressbox/Assets.xcassets/**/*.json"]
+path = [
+  ".tack/.gitignore",
+  ".tack/pins.lock.json",
+  "Pressbox/Assets.xcassets/**/*.json",
+]
 
 # The layered app icon: its manifest and its layers, kept as plain SVG
 # for Icon Composer.

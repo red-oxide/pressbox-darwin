@@ -150,5 +150,5 @@ Store.
   simulator. Building needs Xcode 27; CI builds on GitHub's xcode-27 runners,
   and runs the Linux tests with Swift 6.4, the same compiler.
 
-[Unreleased]: https://github.com/red-oxide/pressbox-darwin/compare/v26.0.0...HEAD
 [26.0.0]: https://github.com/red-oxide/pressbox-darwin/releases/tag/v26.0.0
+[unreleased]: https://github.com/red-oxide/pressbox-darwin/compare/v26.0.0...HEAD
