@@ -3,13 +3,14 @@
 
 # Licensing for files that cannot carry a header. See https://reuse.software.
 # The app, build files and docs are MPL-2.0; the app icon artwork is
-# CC-BY-SA-4.0. Each file's own SPDX header says which.
+# CC-BY-SA-4.0; tack's vendored resolver (.tack/default.nix) is EUPL-1.2.
+# Each file's own SPDX header says which.
 version = 1
 
 [[annotations]]
 SPDX-FileCopyrightText  = "2026 Chris Palmer <chris@red-oxide.org>"
 SPDX-License-Identifier = "MPL-2.0"
-path                    = ["flake.lock", "Pressbox/Assets.xcassets/**/*.json"]
+path                    = [".tack/.gitignore", ".tack/pins.lock.json", "Pressbox/Assets.xcassets/**/*.json"]
 
 # The layered app icon: its manifest and its layers, kept as plain SVG
 # for Icon Composer.
@@ -17,3 +18,11 @@ path                    = ["flake.lock", "Pressbox/Assets.xcassets/**/*.json"]
 SPDX-FileCopyrightText  = "2026 Chris Palmer <chris@red-oxide.org>"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 path                    = "Pressbox/AppIcon.icon/**"
+
+# tack's vendored resolver (`tack init` writes it; its header carries only the
+# license).
+[[annotations]]
+SPDX-FileCopyrightText  = "The tack contributors <https://github.com/manic-systems/tack>"
+SPDX-License-Identifier = "EUPL-1.2"
+path                    = ".tack/default.nix"
+precedence              = "aggregate"
