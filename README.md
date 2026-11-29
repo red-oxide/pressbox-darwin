@@ -143,7 +143,12 @@ behind Face ID) so the badge can update in the background.
 just           # list the recipes
 just fmt       # swift-format and the other formatters (devfmt's treefmt setup)
 just verify    # check formatting, then nix flake check (formatting, reuse lint)
+just update    # relock the Nix pins (tack)
 ```
+
+Nix inputs are pinned with [tack](https://github.com/manic-systems/tack) in
+`.tack/pins.toml`, not flake inputs, so there is no `flake.lock`. The
+`update-pins` workflow relocks them daily and opens a PR.
 
 Changes are recorded in [CHANGELOG.md](CHANGELOG.md). Versions are calendar
 versions, `YY.MINOR.PATCH` (26.0.0, then 26.0.1, 26.1.0, and 27.0.0 in January).
@@ -163,9 +168,13 @@ its license in an SPDX header (`reuse lint` checks this, also in
   [Mozilla Public License 2.0](LICENSES/MPL-2.0.txt). It keeps changes to its
   files open while allowing distribution through the App Store, which the GPL
   does not.
+
 - The app icon (`Pressbox/AppIcon.icon` and its flat version,
   `assets/app-icon.svg`) is licensed under
   [Creative Commons Attribution-ShareAlike 4.0](LICENSES/CC-BY-SA-4.0.txt).
+
+- tack's vendored resolver (`.tack/default.nix`) is tack's, under the
+  [European Union Public Licence 1.2](LICENSES/EUPL-1.2.txt).
 
 ### Name and logo
 

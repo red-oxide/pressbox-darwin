@@ -13,6 +13,13 @@ starting at 0 (26.0.0, then 26.0.1 for a fix, 26.1.0, and 27.0.0 in January).
 The app is versioned on its own; it talks to pressbox servers through API v1
 (`/api/v1`).
 
+## [Unreleased]
+
+- Nix inputs are pinned with [tack](https://github.com/manic-systems/tack) in
+  `.tack/` instead of flake inputs, and `flake.lock` is gone. A daily
+  `update-pins` workflow (`tack update`) replaces `update-flake-lock`, and
+  `just update-input` relocks single pins.
+
 ## [26.0.0] - 2026-11-21
 
 The first release: an iPhone app for a pressbox server. Needs iOS 27 and
@@ -144,3 +151,4 @@ Store.
   and runs the Linux tests with Swift 6.4, the same compiler.
 
 [26.0.0]: https://github.com/red-oxide/pressbox-darwin/releases/tag/v26.0.0
+[unreleased]: https://github.com/red-oxide/pressbox-darwin/compare/v26.0.0...HEAD
