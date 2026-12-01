@@ -15,6 +15,11 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+- The app reopens on the episode last played, paused where it stopped, instead
+  of forgetting it when iOS ends the app in the background. The play button on
+  the widgets, in Control Center and in Shortcuts resumes that episode too,
+  rather than starting the first in Up Next. Episodes played to the end (here or
+  on another device) aren't reopened.
 - Nix inputs are pinned with [tack](https://github.com/manic-systems/tack) in
   `.tack/` instead of flake inputs, and `flake.lock` is gone. A daily
   `update-pins` workflow (`tack update`) replaces `update-flake-lock`, and

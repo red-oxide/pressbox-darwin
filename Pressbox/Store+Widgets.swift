@@ -39,8 +39,28 @@ extension Store {
     return snapshot
   }
 
-  /// The widget's button: pauses or resumes, or plays the first in Up Next.
+  /// Loads (paused) the episode last played, if it isn't finished: so the
+  /// app, the widgets and the Lock Screen pick up where it stopped instead
+  /// of at the start of Up Next.
+  func restorePlayback() async {
+    guard playback.item == nil, let id = Playback.lastEpisode else { return }
+    if item(id) == nil {
+      await run { articles[id] = try await api.item(id) }
+    }
+    // Offline and not cached: try again next launch.
+    guard let episode = item(id) else { return }
+    guard episode.isEpisode, !episode.read else {
+      // Finished, maybe on another device.
+      Playback.lastEpisode = nil
+      return
+    }
+    await playback.play(episode, autoplay: false)
+  }
+
+  /// The widget's button: pauses or resumes the episode last played, or
+  /// plays the first in Up Next.
   func togglePlayback() async {
+    await restorePlayback()
     if playback.item != nil {
       playback.togglePause()
     } else if let next = queue.first {
