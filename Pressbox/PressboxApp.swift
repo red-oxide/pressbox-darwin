@@ -146,6 +146,8 @@ struct ContentView: View {
       if store.isConfigured {
         await restoreState()
         await store.reload()
+        // After reload: the position saved on the server is the latest.
+        await store.restorePlayback()
       } else {
         showSettings = true
       }

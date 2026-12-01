@@ -148,13 +148,28 @@ final class Playback {
 
   // MARK: Playing
 
+  /// The episode last played and not finished, kept across launches so the
+  /// app reopens on it (paused) rather than on the start of Up Next.
+  static var lastEpisode: Int64? {
+    get { (UserDefaults.standard.object(forKey: "lastEpisode") as? NSNumber)?.int64Value }
+    set {
+      if let newValue {
+        UserDefaults.standard.set(NSNumber(value: newValue), forKey: "lastEpisode")
+      } else {
+        UserDefaults.standard.removeObject(forKey: "lastEpisode")
+      }
+    }
+  }
+
   /// Starts an episode (its video, with `video`), resuming where it was
   /// left; or, if it is the one playing that way, pauses or resumes it.
   /// Without `video`, it plays what is downloaded: the video if that was
-  /// saved, otherwise the audio.
-  func play(_ episode: Item, video: Bool? = nil) async {
+  /// saved, otherwise the audio. Without `autoplay`, it is only loaded,
+  /// paused at its position (reopening the app on the last episode).
+  func play(_ episode: Item, video: Bool? = nil, autoplay: Bool = true) async {
     let video = video ?? Self.downloadedVideo(episode)
     if item?.id == episode.id && isVideo == video {
+      guard autoplay else { return }
       togglePause()
       return
     }
@@ -177,12 +192,14 @@ final class Playback {
       try session.setCategory(
         .playback, mode: video ? .moviePlayback : .spokenAudio,
         policy: video ? .default : .longFormAudio)
-      try session.setActive(true)
+      // Only loading it: leave other apps' audio alone until it plays.
+      if autoplay { try session.setActive(true) }
     } catch {
       errorMessage = error.localizedDescription
     }
 
     item = episode
+    Self.lastEpisode = episode.id
     isVideo = video
     chapters = []
     position = start
@@ -225,8 +242,10 @@ final class Playback {
       _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 1))
     }
     player.defaultRate = rate
-    player.play()
-    isPlaying = true
+    if autoplay {
+      player.play()
+      isPlaying = true
+    }
     timeObserver = player.addPeriodicTimeObserver(
       forInterval: CMTime(seconds: 1, preferredTimescale: 1), queue: .main
     ) { [weak self] time in
@@ -281,6 +300,8 @@ final class Playback {
 
   func resume() {
     guard item != nil else { return }
+    // Not active yet when the episode was only loaded at launch.
+    try? AVAudioSession.sharedInstance().setActive(true)
     player.play()
     player.rate = rate
     isPlaying = true
@@ -339,7 +360,10 @@ final class Playback {
   }
 
   /// Stops without saving (signing out).
-  func discard() { teardown() }
+  func discard() {
+    teardown()
+    Self.lastEpisode = nil
+  }
 
   /// Played to the end: marks the episode read and forgets its position.
   /// With `advance`, carries on with the next episode in Up Next.
@@ -350,6 +374,8 @@ final class Playback {
     let sleeping = sleepTimer == .endOfEpisode
     if sleeping { setSleepTimer(nil) }
     let next = advance && !sleeping ? store?.queue.first(where: { $0.id != item.id }) : nil
+    // Done with it: don't reopen on it. The next one, if any, takes over.
+    Self.lastEpisode = nil
     // Going on to the next episode, keep the audio session: iOS may not let
     // a backgrounded app activate it again.
     teardown(deactivate: next == nil)
