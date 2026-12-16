@@ -40,6 +40,33 @@ jobs:
             | tee build.log
           ! grep -q ': warning: ' build.log || echo "::warning::the build has compiler warnings; see the log"
 
+  # The Watch app on its own (the iOS build above embeds it too), so its
+  # errors show apart from the phone's.
+  build-watch:
+    name: build (watchOS Simulator)
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen
+
+      - name: Build (no signing)
+        run: |
+          xcodebuild build \
+            -project Pressbox.xcodeproj \
+            -scheme PressboxWatch \
+            -destination 'generic/platform=watchOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build.log
+          ! grep -q ': warning: ' build.log || echo "::warning::the build has compiler warnings; see the log"
+
   # Core/'s tests with SwiftPM: a minute, where the simulator takes several,
   # and a check that Core/ stays free of Apple-only frameworks.
   test-linux:

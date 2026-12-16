@@ -102,12 +102,23 @@ final class Store {
     didSet { UserDefaults.standard.set(markReadOnScroll, forKey: "markReadOnScroll") }
   }
 
+  /// A watch is paired and has the Watch app (see WatchLink).
+  var watchAppInstalled = false
+  /// Keep the first episodes of Up Next on the watch, to play there.
+  var watchSyncsUpNext: Bool {
+    didSet {
+      UserDefaults.standard.set(watchSyncsUpNext, forKey: "watchSyncsUpNext")
+      WatchLink.shared.update()
+    }
+  }
+
   init() {
     server = UserDefaults.standard.string(forKey: "server") ?? ""
     token = Keychain.token() ?? ""
     lockEnabled = UserDefaults.standard.bool(forKey: "lockEnabled")
     badgeEnabled = UserDefaults.standard.bool(forKey: "badgeEnabled")
     markReadOnScroll = UserDefaults.standard.bool(forKey: "markReadOnScroll")
+    watchSyncsUpNext = UserDefaults.standard.object(forKey: "watchSyncsUpNext") as? Bool ?? true
     shows =
       UserDefaults.standard.data(forKey: "shows")
       .flatMap { try? JSONDecoder().decode(Shows.self, from: $0) } ?? Shows()
@@ -127,6 +138,8 @@ final class Store {
       guard let playback = self?.playback else { return }
       playback.skip(forward ? playback.skipForward : -playback.skipBack)
     }
+    // The Watch app.
+    WatchLink.shared.start(self)
   }
 
   var isConfigured: Bool {
