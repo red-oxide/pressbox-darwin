@@ -259,7 +259,7 @@ final class Playback {
         chapters = loaded
         updateNowPlaying()
         // For the Watch app's chapter buttons.
-        store?.updateWidgets()
+        store.updateWidgets()
       }
     }
   }
