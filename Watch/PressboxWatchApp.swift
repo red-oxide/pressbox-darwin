@@ -236,7 +236,9 @@ struct PlayerControls: View {
         }
         progress
         HStack {
-          Button { skip(false) } label: {
+          Button {
+            skip(false)
+          } label: {
             Image(systemName: "gobackward.\(Int(state.skipBack))")
           }
           .accessibilityLabel("Back \(Int(state.skipBack)) seconds")
@@ -245,21 +247,31 @@ struct PlayerControls: View {
               .font(.title2)
           }
           .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
-          Button { skip(true) } label: {
+          Button {
+            skip(true)
+          } label: {
             Image(systemName: "goforward.\(Int(state.skipForward))")
           }
           .accessibilityLabel("Forward \(Int(state.skipForward)) seconds")
         }
         HStack {
           if state.hasChapters {
-            Button { chapter(false) } label: { Image(systemName: "backward.end.fill") }
-              .accessibilityLabel("Previous chapter")
+            Button {
+              chapter(false)
+            } label: {
+              Image(systemName: "backward.end.fill")
+            }
+            .accessibilityLabel("Previous chapter")
           }
           Button(speedLabel(state.rate), action: nextRate)
             .accessibilityLabel("Speed \(speedLabel(state.rate))")
           if state.hasChapters {
-            Button { chapter(true) } label: { Image(systemName: "forward.end.fill") }
-              .accessibilityLabel("Next chapter")
+            Button {
+              chapter(true)
+            } label: {
+              Image(systemName: "forward.end.fill")
+            }
+            .accessibilityLabel("Next chapter")
           }
         }
         .font(.footnote)
