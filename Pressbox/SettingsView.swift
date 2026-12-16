@@ -49,6 +49,9 @@ struct SettingsView: View {
             Text(Self.optionsFooter)
           }
           playbackSection
+          if store.watchAppInstalled {
+            watchSection
+          }
           downloadsSection
           Section {
             Button("Forget This Device", role: .destructive) { confirmForget = true }
@@ -301,6 +304,21 @@ extension SettingsView {
       )
     }
   }
+
+  /// Episodes kept on the Apple Watch, to play there.
+  @ViewBuilder fileprivate var watchSection: some View {
+    @Bindable var store = store
+    Section {
+      Toggle("Keep Up Next on Apple Watch", isOn: $store.watchSyncsUpNext)
+    } header: {
+      Text("Apple Watch")
+    } footer: {
+      Text(Self.watchFooter)
+    }
+  }
+
+  fileprivate static let watchFooter =
+    "The audio of the first \(WatchSync.limit) episodes in Up Next is copied to your watch, downloading it here first if need be, so they play there with Bluetooth headphones and without your iPhone. Where you stop and what you finish is saved on the server through this iPhone. The Watch app also controls what plays here."
 
   /// Episodes saved to play offline: automatic downloads, the network they
   /// use, and the space they take.

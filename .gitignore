@@ -5,6 +5,7 @@
 *.xcodeproj
 Pressbox/Info.plist
 Widgets/Info.plist
+Watch/Info.plist
 build/
 # `swift test` (Package.swift).
 .build/

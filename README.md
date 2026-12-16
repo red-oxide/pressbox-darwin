@@ -5,10 +5,11 @@ SPDX-License-Identifier: MPL-2.0
 
 # pressbox-darwin
 
-The iPhone app for [pressbox](https://github.com/red-oxide/pressbox), a
-self-hosted feed reader whose feeds and users are declared in NixOS. It reads
-from your pressbox server over its HTTP API (`/api/v1`) and shares read and
-starred state with the other clients, such as the `pressbox` terminal reader.
+The iPhone and Apple Watch apps for
+[pressbox](https://github.com/red-oxide/pressbox), a self-hosted feed reader
+whose feeds and users are declared in NixOS. It reads from your pressbox server
+over its HTTP API (`/api/v1`) and shares read and starred state with the other
+clients, such as the `pressbox` terminal reader.
 
 > [!NOTE]
 > pressbox-darwin is in its early days. Expect rough edges, and features and
@@ -17,7 +18,8 @@ starred state with the other clients, such as the `pressbox` terminal reader.
 ## Requirements
 
 - iOS 27 or later on an iPhone. (iPad and Mac apps are planned; the repository
-  is named for them.)
+  is named for them.) The Apple Watch app needs watchOS 27, on a watch paired
+  with that iPhone.
 - A pressbox server, 26.0.0 or later, reachable over HTTPS. iOS only allows
   plain HTTP to local network addresses; `tailscale serve --bg 8470` on the
   server is the least work, and a reverse proxy with ACME works too.
@@ -37,7 +39,8 @@ just open      # xcodegen, then open Pressbox.xcodeproj
 
 Set your team under Signing & Capabilities (or `DEVELOPMENT_TEAM` in
 `project.yml`), pick an iPhone or an iPhone simulator, and run it. CI builds the
-app for the iOS simulator on every change, and runs the unit tests
+app for the iOS simulator on every change (and the Watch app, in `Watch/`, for
+the watchOS simulator: `just build-watch`), and runs the unit tests
 (`PressboxTests/`, with Swift Testing) in an iPhone simulator
 (`.github/workflows/apple.yml`); `just build` and `just test-app` do the same
 locally.
@@ -84,6 +87,27 @@ cellular**, shows the space used, and removes everything. A download is removed
 once its episode is finished or read (here or in any other client), and an
 automatic one once it is no longer among the 10 newest unread. Streams (HLS)
 can't be saved, so an episode that only has one plays online.
+
+### Apple Watch
+
+The Watch app installs with the iPhone app. It never talks to the server (which
+may only be reachable over a tailnet the watch isn't on): everything goes
+through the iPhone, over WatchConnectivity.
+
+- **Play on Apple Watch**: the iPhone copies the audio of the first 3 episodes
+  in Up Next to the watch, downloading them first if they aren't yet (on the
+  network Settings › Downloads allows). They play through Bluetooth headphones
+  or speakers, with the iPhone left at home: play and pause, skip, previous and
+  next chapter, and speed, going on to the next one at the end. The position
+  goes back to the iPhone as it plays, and finishing an episode marks it read
+  and takes it out of Up Next; the watch queues these until the iPhone is in
+  reach. An episode's file leaves the watch once it is finished or no longer
+  among the first in Up Next. Episodes saved on the iPhone as video, or only
+  available as a stream, aren't copied.
+- **On iPhone**: what plays on the iPhone, with the same controls, and Up Next,
+  whose episodes play on the iPhone when tapped. This needs the iPhone in reach.
+
+Settings › Apple Watch (shown when a watch has the app) turns the copying off.
 
 ### Siri, Shortcuts and Control Center
 

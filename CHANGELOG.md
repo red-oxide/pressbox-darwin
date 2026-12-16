@@ -15,6 +15,14 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+- An Apple Watch app (watchOS 27). The iPhone copies the audio of the first 3
+  episodes in Up Next to the watch (downloading them first if need be), and
+  they play there through Bluetooth headphones, without the iPhone, the network
+  or the server: play and pause, skip, chapters and speed, carrying on into the
+  next one. Where you stop and what you finish go back through the iPhone to
+  the server, queued if it is out of reach. The Watch app also shows and
+  controls what plays on the iPhone, and plays an episode from Up Next there.
+  Settings › Apple Watch turns the copying off.
 - The app reopens on the episode last played, paused where it stopped, instead
   of forgetting it when iOS ends the app in the background. The play button on
   the widgets, in Control Center and in Shortcuts resumes that episode too,

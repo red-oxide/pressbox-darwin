@@ -46,8 +46,8 @@ final class Playback {
   /// The sleep timer's choices, in minutes.
   static let sleepMinutes = [15, 30, 45, 60]
 
-  /// The speeds the speed button steps through.
-  static let rates: [Float] = [1, 1.25, 1.5, 1.75, 2, 0.75]
+  /// The speeds the speed button steps through (the watch's too).
+  static let rates = playbackRates
   /// The position is saved after it moves this many seconds while playing.
   static let saveEvery = 15
   /// Stopping this close to the end (seconds) counts as finishing.
@@ -85,9 +85,7 @@ final class Playback {
   @ObservationIgnored private var feedRates: [String: Float] = [:]
 
   /// "1.5×".
-  static func rateLabel(_ rate: Float) -> String {
-    (rate == rate.rounded() ? String(Int(rate)) : String(format: "%g", rate)) + "×"
-  }
+  static func rateLabel(_ rate: Float) -> String { speedLabel(rate) }
 
   /// For saving positions and marking episodes read.
   @ObservationIgnored weak var store: Store?
@@ -260,6 +258,8 @@ final class Playback {
       if item?.id == episode.id {
         chapters = loaded
         updateNowPlaying()
+        // For the Watch app's chapter buttons.
+        store.updateWidgets()
       }
     }
   }
@@ -314,6 +314,8 @@ final class Playback {
     position = to
     player.seek(to: CMTime(seconds: to, preferredTimescale: 600))
     updateNowPlaying()
+    // The Watch app works out the position from the last it was told.
+    store?.updateWidgets()
   }
 
   func skip(_ by: Double) { seek(to: position + by) }
@@ -330,10 +332,7 @@ final class Playback {
   }
 
   /// Steps through `rates`.
-  func nextRate() {
-    let i = Self.rates.firstIndex(of: rate).map { ($0 + 1) % Self.rates.count } ?? 0
-    setRate(Self.rates[i])
-  }
+  func nextRate() { setRate(speed(after: rate)) }
 
   /// Sets the speed, and (with `remember`) keeps it for the podcast
   /// playing: its episodes play at this speed from now on.

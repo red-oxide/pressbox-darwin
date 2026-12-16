@@ -7,6 +7,7 @@ options:
   bundleIdPrefix: org.red-oxide
   deploymentTarget:
     iOS: "27.0"
+    watchOS: "27.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -39,6 +40,9 @@ targets:
       - Shared
     dependencies:
       - target: PressboxWidgets
+      # The Watch app, embedded in the iPhone app (and installed on a paired
+      # watch from it).
+      - target: PressboxWatch
     # A shared scheme, so `xcodebuild -scheme Pressbox` works in CI, and
     # `xcodebuild test` runs the unit tests.
     scheme:
@@ -104,6 +108,43 @@ targets:
       properties:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  # The Watch app: plays the episodes of Up Next the iPhone app copies to it,
+  # and controls the iPhone's player, over WatchConnectivity. It never talks
+  # to the server itself.
+  PressboxWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      # What it and the iPhone app send each other, and what that needs.
+      - path: Core/WatchMessages.swift
+      - path: Core/Models.swift
+      - path: Core/DownloadFiles.swift
+      - path: Core/Format.swift
+      # The same layered icon, and the Birdland colors.
+      - path: Pressbox/AppIcon.icon
+      - path: Pressbox/Assets.xcassets
+    # Its own scheme too, to build it alone (`just build-watch`).
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.red-oxide.pressbox.watchkitapp
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: pressbox
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: org.red-oxide.pressbox
+        # It needs the iPhone app: the episodes and the server go through it.
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: false
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # Archived inside the iPhone app, not on its own.
+        SKIP_INSTALL: true
+    info:
+      path: Watch/Info.plist
+      properties:
+        # A single-target Watch app (no WatchKit extension).
+        WKApplication: true
+        # Episodes keep playing with the wrist down.
+        UIBackgroundModes: [audio]
   PressboxTests:
     type: bundle.unit-test
     platform: auto

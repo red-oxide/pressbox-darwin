@@ -6,13 +6,14 @@ import Foundation
 /// What the widgets show, and what they open.
 extension Store {
   /// Writes what the widgets show, a moment after the last change (one action
-  /// can change several things).
+  /// can change several things), and tells the Watch app.
   func updateWidgets() {
     widgetUpdate?.cancel()
     widgetUpdate = Task {
       try? await Task.sleep(for: .milliseconds(300))
       guard !Task.isCancelled else { return }
       WidgetStore.save(widgetSnapshot())
+      WatchLink.shared.update()
     }
   }
 

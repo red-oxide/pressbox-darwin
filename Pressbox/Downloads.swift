@@ -213,6 +213,8 @@ final class Downloads {
       id: info.id, kind: info.kind, file: file, automatic: info.automatic, bytes: bytes,
       added: Date())
     saveIndex()
+    // It may be on its way to the watch.
+    WatchLink.shared.downloaded()
   }
 
   fileprivate func failed(_ info: TaskInfo, message: String) {

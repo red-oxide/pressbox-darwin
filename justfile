@@ -22,6 +22,10 @@ open: project
 build: project
     xcodebuild build -project Pressbox.xcodeproj -scheme Pressbox -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO
 
+# Build the Watch app alone for the watchOS simulator, without signing (macOS)
+build-watch: project
+    xcodebuild build -project Pressbox.xcodeproj -scheme PressboxWatch -destination 'generic/platform=watchOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO
+
 # Run the unit tests of Core/ with SwiftPM: no Xcode or simulator (Linux or macOS)
 test:
     swift test
