@@ -45,6 +45,9 @@ jobs:
           rustup update stable
 
       - name: Take the screenshots
+        # A hung simulator otherwise runs until the job's limit, and a step
+        # that times out keeps its log.
+        timeout-minutes: 25
         run: Screenshots/take.sh _pressbox screenshots
 
       - name: Upload the screenshots

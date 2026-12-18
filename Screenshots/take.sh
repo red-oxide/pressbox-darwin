@@ -63,7 +63,9 @@ for appearance in dark light; do
   xcodebuild test-without-building \
     -project Pressbox.xcodeproj -scheme Screenshots \
     -destination "id=$simulator" -derivedDataPath "$work/build" \
-    -resultBundlePath "$result" || status=$?
+    -resultBundlePath "$result" \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+    || status=$?
   if [ "$status" -ne 0 ]; then
     # What the test attached on failure, beside the result bundle.
     xcrun xcresulttool export attachments --path "$result" --output-path "$results/$appearance" || true
