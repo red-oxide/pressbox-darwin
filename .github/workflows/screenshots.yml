@@ -35,7 +35,9 @@ jobs:
         with:
           repository: red-oxide/pressbox
           ref: ${{ inputs.pressbox-ref || 'feat/demo-server' }}
-          path: pressbox
+          # Not `pressbox`: macOS's file system ignores case, and Pressbox/
+          # holds the app.
+          path: _pressbox
 
       - name: Install tools
         run: |
@@ -43,7 +45,7 @@ jobs:
           rustup update stable
 
       - name: Take the screenshots
-        run: Screenshots/take.sh pressbox screenshots
+        run: Screenshots/take.sh _pressbox screenshots
 
       - name: Upload the screenshots
         uses: actions/upload-artifact@v5
