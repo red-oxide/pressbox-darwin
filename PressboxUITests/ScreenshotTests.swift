@@ -40,27 +40,49 @@ final class ScreenshotTests: XCTestCase {
     done.tap()
 
     // Every item, newest first.
-    let all = app.buttons.matching(NSPredicate(format: "label CONTAINS 'All items'")).firstMatch
-    XCTAssertTrue(all.waitForExistence(timeout: 30), "No All items tile")
+    let all = element(app, labelContaining: "All items")
+    require(all, in: app, "No All items tile")
     all.tap()
-    let episode = app.buttons
-      .matching(NSPredicate(format: "label CONTAINS 'Episode 42'"))
-      .firstMatch
-    XCTAssertTrue(episode.waitForExistence(timeout: 30), "The podcast's items didn't load")
+    let episode = element(app, labelContaining: "Episode 42")
+    require(episode, in: app, "The podcast's items didn't load")
     sleep(2)  // artwork
     shoot("iphone-items")
 
     // The player, a little way into the episode.
     episode.tap()
     let play = app.buttons["Play"].firstMatch
-    XCTAssertTrue(play.waitForExistence(timeout: 30), "No Play button")
+    require(play, in: app, "No Play button")
     play.tap()
     let nowPlaying = app.descendants(matching: .any)["nowPlaying"]
-    XCTAssertTrue(nowPlaying.waitForExistence(timeout: 30), "Playback didn't start")
+    require(nowPlaying, in: app, "Playback didn't start")
     nowPlaying.tap()
-    XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 30), "The player didn't open")
+    require(app.buttons["Stop"], in: app, "The player didn't open")
     sleep(4)  // chapters, and the position moving
     shoot("iphone-player")
+  }
+
+  /// The first element of any kind whose label contains `text`: tiles
+  /// combine their contents, so their type and full label vary.
+  private func element(_ app: XCUIApplication, labelContaining text: String) -> XCUIElement {
+    app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS[c] %@", text))
+      .firstMatch
+  }
+
+  /// Waits for `element`; if it never shows up, attaches what is on screen
+  /// (a screenshot and the accessibility hierarchy) and fails, which stops
+  /// the test (`continueAfterFailure` is off).
+  @MainActor
+  private func require(
+    _ element: XCUIElement, in app: XCUIApplication, _ message: String
+  ) {
+    if element.waitForExistence(timeout: 30) { return }
+    shoot("failure")
+    let tree = XCTAttachment(string: app.debugDescription)
+    tree.name = "hierarchy"
+    tree.lifetime = .keepAlways
+    add(tree)
+    XCTFail(message)
   }
 
   /// Attaches a screenshot of the whole screen, kept even when the test passes.

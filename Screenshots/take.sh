@@ -12,6 +12,8 @@ set -euo pipefail
 
 pressbox=$(cd "${1:?usage: $0 PRESSBOX_CHECKOUT [OUT]}" && pwd)
 out=$(mkdir -p "${2:-screenshots}" && cd "${2:-screenshots}" && pwd)
+# The test results, kept for looking into a failure (Xcode opens them).
+results=$(mkdir -p "${RESULTS:-results}" && cd "${RESULTS:-results}" && pwd)
 work=$(mktemp -d)
 demo_pid=
 cleanup() {
@@ -55,11 +57,19 @@ for appearance in dark light; do
     --cellularMode active --cellularBars 4 --operatorName '' \
     --batteryState charged --batteryLevel 100
 
-  result="$work/$appearance.xcresult"
+  result="$results/$appearance.xcresult"
+  rm -rf "$result"
+  status=0
   xcodebuild test-without-building \
     -project Pressbox.xcodeproj -scheme Screenshots \
     -destination "id=$simulator" -derivedDataPath "$work/build" \
-    -resultBundlePath "$result"
+    -resultBundlePath "$result" || status=$?
+  if [ "$status" -ne 0 ]; then
+    # What the test attached on failure, beside the result bundle.
+    xcrun xcresulttool export attachments --path "$result" --output-path "$results/$appearance" || true
+    echo "the screenshot test failed in $appearance mode; see $results" >&2
+    exit "$status"
+  fi
 
   xcrun xcresulttool export attachments --path "$result" --output-path "$work/$appearance"
   # The manifest maps each exported file to the attachment's name, which

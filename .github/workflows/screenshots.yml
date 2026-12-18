@@ -53,3 +53,10 @@ jobs:
           name: screenshots
           path: screenshots/*.png
           if-no-files-found: error
+
+      - name: Upload the test results
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: results
+          path: results
