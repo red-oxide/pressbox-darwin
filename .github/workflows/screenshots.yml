@@ -19,6 +19,9 @@ jobs:
   screenshots:
     name: screenshots (iOS Simulator)
     runs-on: xcode-27
+    # A whole run takes about 25 minutes; stop a hung xcodebuild well before
+    # the 6-hour default.
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
