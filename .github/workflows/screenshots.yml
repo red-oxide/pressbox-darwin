@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Chris Palmer <chris@red-oxide.org>
+# SPDX-License-Identifier: MPL-2.0
+
+# The website's iPhone screenshots, dark and light, against the pressbox
+# repo's demo server. They're uploaded as the `screenshots` artifact, for
+# pressbox's site/static/screenshots/.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      pressbox-ref:
+        description: Branch, tag or commit of red-oxide/pressbox (for its demo server)
+        default: master
+  pull_request:
+    paths:
+      - PressboxUITests/**
+      - Screenshots/**
+      - .github/workflows/screenshots.yml
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: xcode-27
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Checkout pressbox
+        uses: actions/checkout@v7
+        with:
+          repository: red-oxide/pressbox
+          ref: ${{ inputs.pressbox-ref || 'master' }}
+          path: pressbox
+
+      - name: Install tools
+        run: |
+          brew install xcodegen oxipng
+          rustup update stable
+
+      - name: Take the screenshots
+        run: Screenshots/take.sh pressbox screenshots
+
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@v5
+        with:
+          name: screenshots
+          path: screenshots/*.png
+          if-no-files-found: error

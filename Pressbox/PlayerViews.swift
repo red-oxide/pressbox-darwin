@@ -32,6 +32,12 @@ struct MiniPlayer: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { showPlayer = true }
+        // One element that opens the player, for VoiceOver and UI tests.
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the player")
+        .accessibilityAction { showPlayer = true }
+        .accessibilityIdentifier("nowPlaying")
         Button(
           playback.isPlaying ? "Pause" : "Play",
           systemImage: playback.isPlaying ? "pause.fill" : "play.fill"

@@ -13,3 +13,4 @@ build/
 result
 result-*
 .direnv
+/screenshots/

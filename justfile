@@ -56,6 +56,10 @@ coverage:
 test-app: project
     xcodebuild test -project Pressbox.xcodeproj -scheme Pressbox -destination "id=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')" -configuration Debug CODE_SIGNING_ALLOWED=NO
 
+# The website's iPhone screenshots, dark and light, against a pressbox checkout's demo server (macOS)
+screenshots pressbox="../pressbox" out="screenshots":
+    Screenshots/take.sh {{ pressbox }} {{ out }}
+
 # Check formatting and licensing
 check:
     nix flake check

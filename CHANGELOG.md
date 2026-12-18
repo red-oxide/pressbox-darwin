@@ -15,6 +15,10 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+- The website's iPhone screenshots are taken by a UI test (`PressboxUITests`)
+  against the pressbox repo's demo server: `just screenshots` on a Mac, or the
+  Screenshots workflow, which uploads them in dark and light. The mini player's
+  title is now one VoiceOver button that opens the player.
 - An Apple Watch app (watchOS 27). The iPhone copies the audio of the first 3
   episodes in Up Next to the watch (downloading them first if need be), and
   they play there through Bluetooth headphones, without the iPhone, the network

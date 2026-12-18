@@ -145,6 +145,22 @@ targets:
         WKApplication: true
         # Episodes keep playing with the wrist down.
         UIBackgroundModes: [audio]
+  # Screenshots for the website, against the pressbox repo's demo server
+  # (`just screenshots`, and the Screenshots workflow). Not in the Pressbox
+  # scheme, so `xcodebuild test` doesn't need the server.
+  PressboxUITests:
+    type: bundle.ui-testing
+    platform: auto
+    supportedDestinations: [iOS]
+    sources:
+      - PressboxUITests
+    dependencies:
+      - target: Pressbox
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.red-oxide.pressbox.uitests
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: Pressbox
   PressboxTests:
     type: bundle.unit-test
     platform: auto
@@ -158,3 +174,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.red-oxide.pressbox.tests
         GENERATE_INFOPLIST_FILE: true
+schemes:
+  Screenshots:
+    build:
+      targets:
+        Pressbox: all
+        PressboxUITests: [test]
+    test:
+      targets: [PressboxUITests]
