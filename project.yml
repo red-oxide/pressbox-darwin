@@ -158,3 +158,22 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.red-oxide.pressbox.tests
         GENERATE_INFOPLIST_FILE: true
+  # The website's iPhone screenshots: a UI test against pressbox's demo
+  # server, run by the Screenshots workflow. In its own scheme, so the unit
+  # tests don't need the server.
+  PressboxScreenshots:
+    type: bundle.ui-testing
+    platform: auto
+    supportedDestinations: [iOS]
+    sources:
+      - PressboxScreenshots
+    dependencies:
+      - target: Pressbox
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.red-oxide.pressbox.screenshots
+        GENERATE_INFOPLIST_FILE: true
+        TARGETED_DEVICE_FAMILY: "1"
+    scheme:
+      testTargets:
+        - PressboxScreenshots
