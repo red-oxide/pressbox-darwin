@@ -51,7 +51,22 @@ final class Screenshots: XCTestCase {
     tokenField.typeText(Self.token + "\n")
     app.buttons["Use Token"].tap()
 
-    // Settings closes once the feeds load: the feed list, then every item.
+    // Connected, Settings shows the server instead. It doesn't always close
+    // by itself, so close it, and wait until it's gone: the feed list behind
+    // it answers queries, but taps would land on the sheet.
+    // Done is enabled once it's connected.
+    let done = app.buttons["Done"].firstMatch
+    let enabled = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "isEnabled == true"), object: done)
+    XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: Self.timeout), .completed)
+    settle()
+    let settings = app.navigationBars["Settings"]
+    if settings.exists {
+      done.tap()
+    }
+    XCTAssert(settings.waitForNonExistence(timeout: Self.timeout))
+
+    // The feed list, then every item.
     let allItems = app.staticTexts["All items"]
     XCTAssert(allItems.waitForExistence(timeout: Self.timeout))
     allItems.tap()
