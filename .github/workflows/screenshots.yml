@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 Chris Palmer <chris@red-oxide.org>
+# SPDX-License-Identifier: MPL-2.0
+
+# Screenshots of the app in the iOS Simulator, in light and dark, uploaded as
+# the run's artifact. Run it by hand from the Actions tab (or
+# `gh workflow run screenshots.yml`).
+name: Screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: screenshots (iOS Simulator)
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen
+
+      - name: Boot a simulator
+        run: |
+          # Whichever iPhone simulator the runner has.
+          simulator=$(xcrun simctl list devices available --json \
+            | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          echo "Simulator: $simulator"
+          echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
+          xcrun simctl boot "$simulator"
+          xcrun simctl bootstatus "$simulator"
+          # Apple's marketing status bar: 9:41, full signal and battery.
+          xcrun simctl status_bar "$simulator" override \
+            --time 9:41 --dataNetwork wifi --wifiBars 3 \
+            --cellularMode active --cellularBars 4 \
+            --batteryState charged --batteryLevel 100
+
+      - name: Build
+        run: |
+          xcodebuild build \
+            -project Pressbox.xcodeproj \
+            -scheme Pressbox \
+            -destination "id=$SIMULATOR" \
+            -configuration Debug \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Take the screenshots
+        run: |
+          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/Pressbox.app
+          mkdir screenshots
+          for appearance in light dark; do
+            xcrun simctl ui "$SIMULATOR" appearance "$appearance"
+            xcrun simctl terminate "$SIMULATOR" org.red-oxide.pressbox || true
+            xcrun simctl launch "$SIMULATOR" org.red-oxide.pressbox
+            # Time to draw its first screen.
+            sleep 5
+            xcrun simctl io "$SIMULATOR" screenshot "screenshots/launch-$appearance.png"
+          done
+
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: screenshots/
