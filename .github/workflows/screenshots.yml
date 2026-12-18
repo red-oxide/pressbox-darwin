@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: red-oxide/pressbox
-          ref: ${{ inputs.pressbox-ref || 'master' }}
+          ref: ${{ inputs.pressbox-ref || 'feat/demo-server' }}
           path: pressbox
 
       - name: Install tools
