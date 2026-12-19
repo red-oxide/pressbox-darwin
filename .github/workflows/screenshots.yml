@@ -19,9 +19,9 @@ jobs:
   screenshots:
     name: screenshots (iOS Simulator)
     runs-on: xcode-27
-    # A whole run takes about 25 minutes; stop a hung xcodebuild well before
-    # the 6-hour default.
-    timeout-minutes: 45
+    # About 10 minutes of setup and build, then the screenshots (up to 35
+    # minutes with retries); stop anything hung well before the 6-hour default.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -63,9 +63,19 @@ jobs:
       - name: Pick a simulator
         run: |
           xcrun simctl shutdown all || true
-          # Whichever iPhone simulator the runner has.
-          simulator=$(xcrun simctl list devices available --json \
-            | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          # A new iPhone on the newest iOS runtime, to match Xcode's SDK: the
+          # image only has iPhones on an older runtime, and launching the
+          # test runner on one of those hung.
+          runtime=$(xcrun simctl list runtimes available --json | jq -c '
+            [.runtimes[] | select(.platform == "iOS")]
+            | sort_by(.version | split(".") | map(tonumber)) | last')
+          runtime_id=$(jq -r .identifier <<< "$runtime")
+          device_type=$(jq -r '
+            ([.supportedDeviceTypes[] | select(.name == "iPhone 18 Pro")]
+             + [.supportedDeviceTypes[] | select(.productFamily == "iPhone")])
+            | first.identifier' <<< "$runtime")
+          echo "Runtime: $runtime_id; device type: $device_type"
+          simulator=$(xcrun simctl create "Screenshots" "$device_type" "$runtime_id")
           echo "Simulator: $simulator"
           echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
 
@@ -136,25 +146,17 @@ jobs:
       - name: Take the screenshots
         # A hang fails this step (not the whole job), so the test results
         # still get uploaded.
-        timeout-minutes: 20
+        # Two appearances, each up to twice, at up to 8 minutes a go.
+        timeout-minutes: 35
         run: |
           mkdir screenshots
-          for appearance in light dark; do
-            # A fresh demo server each time (it keeps what the app did, like
-            # the episode's position, in a throwaway database), and a fresh
-            # install.
-            python3 pressbox-server/demo/demo.py pressbox-server/target/release/pressboxd \
-              > "demo-$appearance.log" 2>&1 &
-            demo=$!
-            for _ in $(seq 120); do
-              grep -q 'pressbox demo:' "demo-$appearance.log" && break
-              sleep 1
-            done
-            grep -q 'pressbox demo:' "demo-$appearance.log" \
-              || { cat "demo-$appearance.log"; exit 1; }
 
-            # A freshly booted simulator for each pass, with nothing left
-            # over from the last.
+          # One pass, on a freshly erased and booted simulator. Launching the
+          # test runner has hung before any test started (where XCTest's own
+          # time limit doesn't reach), so give the pass 8 minutes.
+          take() {
+            appearance=$1 attempt=$2
+            xcrun simctl shutdown "$SIMULATOR" 2>/dev/null || true
             xcrun simctl erase "$SIMULATOR"
             xcrun simctl boot "$SIMULATOR"
             xcrun simctl bootstatus "$SIMULATOR"
@@ -172,14 +174,46 @@ jobs:
               -scheme PressboxScreenshots \
               -destination "id=$SIMULATOR" \
               -derivedDataPath build \
-              -resultBundlePath "results-$appearance.xcresult" \
+              -resultBundlePath "results-$appearance-$attempt.xcresult" \
               -test-timeouts-enabled YES \
-              -maximum-test-execution-time-allowance 600 \
-              -collect-test-diagnostics never
+              -maximum-test-execution-time-allowance 300 \
+              -collect-test-diagnostics never &
+            test=$!
+            for _ in $(seq 480); do
+              kill -0 "$test" 2>/dev/null || break
+              sleep 1
+            done
+            if kill -0 "$test" 2>/dev/null; then
+              echo "::warning::the $appearance pass (attempt $attempt) took over 8 minutes; stopping it"
+              kill "$test"
+              wait "$test" || true
+              status=1
+            else
+              wait "$test" && status=0 || status=$?
+            fi
+            xcrun simctl shutdown "$SIMULATOR" || true
+            return "$status"
+          }
+
+          for appearance in light dark; do
+            # A fresh demo server each time (it keeps what the app did, like
+            # the episode's position, in a throwaway database).
+            python3 pressbox-server/demo/demo.py pressbox-server/target/release/pressboxd \
+              > "demo-$appearance.log" 2>&1 &
+            demo=$!
+            for _ in $(seq 120); do
+              grep -q 'pressbox demo:' "demo-$appearance.log" && break
+              sleep 1
+            done
+            grep -q 'pressbox demo:' "demo-$appearance.log" \
+              || { cat "demo-$appearance.log"; exit 1; }
+
+            # Once more if it fails or hangs.
+            take "$appearance" 1 || take "$appearance" 2 \
+              || { kill "$demo"; exit 1; }
 
             kill "$demo"
             wait "$demo" || true
-            xcrun simctl shutdown "$SIMULATOR"
           done
 
       - name: Compress the screenshots
