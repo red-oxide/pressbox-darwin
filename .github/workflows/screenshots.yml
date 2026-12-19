@@ -19,9 +19,9 @@ jobs:
   screenshots:
     name: screenshots (iOS Simulator)
     runs-on: xcode-27
-    # About 10 minutes of setup and build, then the screenshots (up to 35
-    # minutes with retries); stop anything hung well before the 6-hour default.
-    timeout-minutes: 60
+    # About 10 minutes of setup and build, then the screenshots (up to 45
+    # minutes with a retry); stop anything hung well before the 6-hour default.
+    timeout-minutes: 70
 
     steps:
       - name: Checkout repository
@@ -70,11 +70,17 @@ jobs:
             [.runtimes[] | select(.platform == "iOS")]
             | sort_by(.version | split(".") | map(tonumber)) | last')
           runtime_id=$(jq -r .identifier <<< "$runtime")
-          device_type=$(jq -r '
-            ([.supportedDeviceTypes[] | select(.name == "iPhone 18 Pro")]
-             + [.supportedDeviceTypes[] | select(.productFamily == "iPhone")])
-            | first.identifier' <<< "$runtime")
+          # The same model as the image's iPhone 18 Pro (the website's
+          # screenshots are of that), and nothing else: another model can lay
+          # the app out differently, without the buttons the test taps.
+          device_type=$(xcrun simctl list devices available --json | jq -r '
+            [.devices[][] | select(.name == "iPhone 18 Pro")][0].deviceTypeIdentifier')
           echo "Runtime: $runtime_id; device type: $device_type"
+          jq -e --arg t "$device_type" \
+            'any(.supportedDeviceTypes[]; .identifier == $t)' <<< "$runtime" > /dev/null \
+            || { echo "::error::$runtime_id doesn't support $device_type"; \
+                 jq -r '.supportedDeviceTypes[] | "\(.identifier)  \(.name)"' <<< "$runtime"; \
+                 exit 1; }
           simulator=$(xcrun simctl create "Screenshots" "$device_type" "$runtime_id")
           echo "Simulator: $simulator"
           echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
@@ -146,20 +152,27 @@ jobs:
       - name: Take the screenshots
         # A hang fails this step (not the whole job), so the test results
         # still get uploaded.
-        # Two appearances, each up to twice, at up to 8 minutes a go.
-        timeout-minutes: 35
+        # Two appearances at up to 12 minutes each, and a retry.
+        timeout-minutes: 45
         run: |
           mkdir screenshots
 
-          # One pass, on a freshly erased and booted simulator. Launching the
-          # test runner has hung before any test started (where XCTest's own
-          # time limit doesn't reach), so give the pass 8 minutes.
+          # One pass. The simulator is new, so the first pass boots it clean;
+          # later passes just remove the app and its keychain, and a retry
+          # erases it (erasing means a slow first boot again). Launching the
+          # test runner has taken 6 to 9 minutes, and has hung before any test
+          # started (where XCTest's own time limit doesn't reach), so give the
+          # pass 12 minutes.
           take() {
             appearance=$1 attempt=$2
-            xcrun simctl shutdown "$SIMULATOR" 2>/dev/null || true
-            xcrun simctl erase "$SIMULATOR"
-            xcrun simctl boot "$SIMULATOR"
+            if [ "$attempt" -gt 1 ]; then
+              xcrun simctl shutdown "$SIMULATOR" 2>/dev/null || true
+              xcrun simctl erase "$SIMULATOR"
+            fi
+            xcrun simctl boot "$SIMULATOR" 2>/dev/null || true
             xcrun simctl bootstatus "$SIMULATOR"
+            xcrun simctl uninstall "$SIMULATOR" org.red-oxide.pressbox || true
+            xcrun simctl keychain "$SIMULATOR" reset
             # Apple's marketing status bar: 9:41, full signal and battery.
             xcrun simctl status_bar "$SIMULATOR" override \
               --time 9:41 --dataNetwork wifi --wifiBars 3 \
@@ -179,19 +192,18 @@ jobs:
               -maximum-test-execution-time-allowance 300 \
               -collect-test-diagnostics never &
             test=$!
-            for _ in $(seq 480); do
+            for _ in $(seq 720); do
               kill -0 "$test" 2>/dev/null || break
               sleep 1
             done
             if kill -0 "$test" 2>/dev/null; then
-              echo "::warning::the $appearance pass (attempt $attempt) took over 8 minutes; stopping it"
+              echo "::warning::the $appearance pass (attempt $attempt) took over 12 minutes; stopping it"
               kill "$test"
               wait "$test" || true
               status=1
             else
               wait "$test" && status=0 || status=$?
             fi
-            xcrun simctl shutdown "$SIMULATOR" || true
             return "$status"
           }
 
