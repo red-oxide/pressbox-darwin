@@ -74,6 +74,16 @@ struct APIClientRequestTests {
     #expect(await apiError { _ = try await api.feeds() } == expected)
   }
 
+  @Test func tellsTheServersReason() async {
+    let (api, _) = StubServer.client(
+      status: 403, body: #"{"error":"pairing is turned off on this server"}"#)
+    let error = await apiError { _ = try await api.pairStart(name: "phone") }
+    #expect(error == .refused(403, "pairing is turned off on this server"))
+    #expect(error?.errorDescription == "Pairing is turned off on this server.")
+    let (gone, _) = StubServer.client(status: 404, body: #"{"error":"not found"}"#)
+    #expect(await apiError { _ = try await gone.item(1) } == .notFound)
+  }
+
   @Test func errorsSayWhatToDo() {
     #expect(APIError.status(502).errorDescription == "The server returned HTTP 502.")
     #expect(APIError.unauthorized.errorDescription?.contains("Pair it again") == true)
@@ -154,11 +164,19 @@ struct APIClientChangeTests {
     #expect(sent[0].request.value(forHTTPHeaderField: "Content-Type") == "application/json")
   }
 
-  @Test func marksAFeedRead() async throws {
-    let (api, server) = StubServer.client(body: #"{"updated":3}"#)
-    #expect(try await api.markFeedRead("news") == 3)
-    #expect(server.last?.method == "POST")
-    #expect(server.last?.path == "/api/v1/feeds/news/read-all")
+  @Test func saysWhenAChangeWasMade() async throws {
+    let (api, server) = StubServer.client()
+    var outbox = Outbox()
+    outbox.add(.read(1, true), at: Date(timeIntervalSince1970: 700))
+    outbox.add(.queue([2]), at: Date(timeIntervalSince1970: 800))
+    for change in outbox.changes {
+      try await api.submit(change, at: outbox.time(of: change))
+    }
+    #expect(try server.all[0].decode(Flag.self).at == 700)
+    #expect(try server.all[1].decode(QueueOrder.self).at == 800)
+    try await api.submit(.position(3, 5))
+    let body = String(decoding: try #require(server.last?.body), as: UTF8.self)
+    #expect(!body.contains("at"), "just now")
   }
 
   @Test func marksAListRead() async throws {
@@ -222,6 +240,57 @@ struct APIClientExtrasTests {
     #expect(me.admin)
     #expect(me.device == nil)
     #expect(server.all.map(\.path) == ["/api/v1/version", "/api/v1/me"])
+  }
+}
+
+struct APIClientServerTests {
+  @Test func asksWhatChanged() async throws {
+    let (api, server) = StubServer.client(
+      body: #"""
+        {"items":[{"id":4,"feed_id":"pod","title":"Four","published":0,"read":true,"starred":false}],
+         "removed":[3],"queue":[4],"next":"n2","more":false,"reset":false}
+        """#)
+    let changes = try #require(try await api.changes(since: "n1"))
+    #expect(changes.next == "n2" && changes.queue == [4] && changes.removed == [3])
+    #expect(!changes.isEmpty)
+    #expect(server.last?.query == ["since": "n1"])
+    _ = try await api.changes(since: nil)
+    #expect(server.last?.query == [:])
+    #expect(try await StubServer.client(status: 404).0.changes(since: nil) == nil)
+  }
+
+  @Test func getsArtwork() async throws {
+    let (api, server) = StubServer.client(body: "a picture")
+    #expect(try await api.image("ab12", size: .small) == Data("a picture".utf8))
+    #expect(server.last?.path == "/api/v1/images/ab12")
+    #expect(server.last?.query == ["size": "200"])
+  }
+
+  @Test func signsDevicesOut() async throws {
+    let (api, server) = StubServer.client(
+      body: #"[{"name":"my phone","user":"chris","created":0,"last_seen":5}]"#)
+    let device = try #require(try await api.devices().first)
+    #expect(device.lastSeen == 5)
+    try await api.removeDevice("my phone/2?")
+    #expect(server.last?.method == "DELETE")
+    #expect(
+      server.last?.request.url?.absoluteString.hasSuffix("/api/v1/devices/my%20phone%2F2%3F")
+        == true)
+    try await api.signOut()
+    #expect(server.last?.method == "DELETE" && server.last?.path == "/api/v1/me")
+  }
+
+  @Test func asksForFeeds() async throws {
+    let request =
+      #"{"id":4,"user":"chris","url":"https://x","feeds":[{"url":"https://x/feed","format":"RSS"}],"requested":0}"#
+    let (api, server) = StubServer.client { sent in
+      sent.httpMethod == "GET" ? (200, "[\(request)]") : (200, request)
+    }
+    #expect(try await api.feedRequests().map(\.id) == [4])
+    #expect(try await api.requestFeed("x").feeds.first?.title == nil)
+    #expect(try server.last?.decode(NewFeedRequest.self).url == "x")
+    try await api.removeFeedRequest(4)
+    #expect(server.last?.path == "/api/v1/feed-requests/4")
   }
 }
 

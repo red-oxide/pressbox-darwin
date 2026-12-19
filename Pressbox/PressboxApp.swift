@@ -152,12 +152,16 @@ struct ContentView: View {
         showSettings = true
       }
     }
+    // Hears of changes while the app is open, on whichever server it uses.
+    .task(id: scenePhase == .active ? store.server + " " + store.token : nil) {
+      if scenePhase == .active { await store.followChanges() }
+    }
     .onChange(of: scenePhase) { _, phase in
       switch phase {
       case .active:
         Task {
           if store.isLocked { await store.unlock() }
-          if store.isConfigured { await store.reload() }
+          if store.isConfigured { await store.catchUp() }
         }
       case .background:
         store.dismissUndoForBackground()

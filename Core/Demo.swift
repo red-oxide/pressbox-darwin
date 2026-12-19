@@ -309,11 +309,13 @@ final class DemoLibrary: @unchecked Sendable {
   }
 
   /// Marks read every unread item matching; returns how many.
-  func markRead(feed: String?, tag: String?, media: Bool?) -> Int {
+  func markRead(feed: String?, tag: String?, media: Bool?, from: Int64? = nil) -> Int {
     locked {
+      // Newest first: that item and those after it.
+      let start = from.map { id in items.firstIndex { $0.id == id } ?? items.endIndex } ?? 0
       let tagged = Set(feeds.filter { tag.map($0.tags.contains) ?? true }.map(\.id))
       var count = 0
-      for i in items.indices
+      for i in items.indices[start...]
       where !items[i].read && (feed.map { items[i].feedId == $0 } ?? true)
         && tagged.contains(items[i].feedId) && (media.map { items[i].isEpisode == $0 } ?? true)
       {
@@ -410,7 +412,9 @@ final class DemoServer: URLProtocol {
         return (400, Data())
       }
       return ok(
-        Updated(updated: library.markRead(feed: list.feed, tag: list.tag, media: list.media)))
+        Updated(
+          updated: library.markRead(
+            feed: list.feed, tag: list.tag, media: list.media, from: list.from)))
 
     case ("GET", "items", 2):
       guard let id = Int64(route[1]), let item = library.item(id) else { return notFound }

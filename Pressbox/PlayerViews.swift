@@ -272,15 +272,13 @@ private struct Artwork: View {
   @Environment(Store.self) private var store
   let item: Item
 
-  private var url: URL? {
-    let image =
-      store.playback.chapter?.image ?? item.media?.image
-      ?? store.feeds.first { $0.id == item.feedId }?.image
-    return URL(artwork: image)
+  private var picture: Picture? {
+    // A chapter's is only where the chapters file says.
+    Picture(id: nil, image: store.playback.chapter?.image) ?? store.picture(for: item)
   }
 
   var body: some View {
-    AsyncImage(url: url) { image in
+    PictureView(picture: picture, size: .full) { image in
       image.resizable().scaledToFit()
     } placeholder: {
       Image(systemName: "waveform")

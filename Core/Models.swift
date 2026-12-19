@@ -24,6 +24,8 @@ struct Feed: Codable, Identifiable, Hashable {
   let archived: Bool?
   /// The feed's artwork.
   let image: String?
+  /// For the server's copy of it (26.1 on).
+  var imageId: String?
   /// `podcast:medium`: `podcast`, `music`, `video`, ...
   let medium: String?
 
@@ -60,6 +62,8 @@ struct Media: Codable, Hashable {
   /// Seconds.
   let duration: Int?
   let image: String?
+  /// For the server's copy of it (26.1 on).
+  var imageId: String?
   let season: Int?
   let episode: Int?
   /// The chapters file; read it through `APIClient.chapters`.
@@ -98,11 +102,14 @@ struct Queue: Codable {
 /// Body for `PUT /api/v1/queue`: the whole queue, in order.
 struct QueueOrder: Codable {
   let ids: [Int64]
+  /// When the order was set, in Unix seconds; `nil` for now.
+  var at: Int64?
 }
 
 /// Body of `PUT /api/v1/items/{id}/position`.
 struct Position: Codable {
   let position: Int
+  var at: Int64?
 }
 
 /// `GET /api/v1/items/{id}/chapters`.
@@ -155,6 +162,13 @@ enum NextPage: Equatable {
 
 struct Flag: Codable {
   let value: Bool
+  /// When it was set, in Unix seconds; `nil` for now.
+  var at: Int64?
+}
+
+/// What the server says when it refuses.
+struct ErrorBody: Codable {
+  let error: String
 }
 
 struct Updated: Codable {
@@ -182,6 +196,36 @@ struct PendingPairing: Codable, Identifiable {
   let requested: Int64
 
   var id: String { code }
+}
+
+/// A device signed in.
+struct Device: Codable, Identifiable, Equatable {
+  let name: String
+  let user: String
+  let created: Int64
+  let lastSeen: Int64?
+
+  var id: String { name }
+}
+
+struct NewFeedRequest: Codable {
+  let url: String
+}
+
+/// A feed someone asked for. It goes away once they follow it.
+struct FeedRequest: Codable, Identifiable, Equatable {
+  struct Found: Codable, Equatable {
+    let url: String
+    let title: String?
+    let format: String
+  }
+
+  let id: Int64
+  let user: String
+  let url: String
+  /// The feeds found at `url`.
+  let feeds: [Found]
+  let requested: Int64
 }
 
 struct ApproveRequest: Codable {

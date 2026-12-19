@@ -132,6 +132,14 @@ struct DemoLibraryTests {
     #expect(unread.items.count == 5)
   }
 
+  @Test func marksReadFromAnItemDown() throws {
+    let all = try decode(ItemPage.self, send(library, "GET", "/items?tag=news"))
+    let list = MarkRead(source: .tag("news"), media: nil, from: all.items[1].id)
+    let updated = try decode(
+      Updated.self, send(library, "POST", "/items/read-all", body: list))
+    #expect(updated.updated == 4, "not the newest")
+  }
+
   @Test func setsUpNext() throws {
     let all = try decode(ItemPage.self, send(library, "GET", "/items?media=true"))
     let ids = all.items.map(\.id).reversed() + [999]

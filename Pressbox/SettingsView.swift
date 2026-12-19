@@ -35,6 +35,10 @@ struct SettingsView: View {
             }
           }
           if !store.isDemo {
+            Section {
+              NavigationLink("Signed-In Devices") { DevicesView() }
+              NavigationLink("Ask for a Feed") { FeedRequestsView() }
+            }
             approveSection
           }
           Section {
@@ -64,13 +68,13 @@ struct SettingsView: View {
             }
           } else {
             Section {
-              Button("Forget This Device", role: .destructive) { confirmForget = true }
-                .confirmationDialog("Forget this device?", isPresented: $confirmForget) {
-                  Button("Forget", role: .destructive) { store.forget() }
+              Button("Sign Out", role: .destructive) { confirmForget = true }
+                .confirmationDialog("Sign out of this server?", isPresented: $confirmForget) {
+                  Button("Sign Out", role: .destructive) { Task { await store.signOut() } }
                 }
             } footer: {
               Text(
-                "Removes the token and saved items. Revoke it on the server with `pressboxctl revoke`."
+                "Removes this device from the server, and what is saved here. If the server can't be reached, sign this device out from another one."
               )
             }
           }

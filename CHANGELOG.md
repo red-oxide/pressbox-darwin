@@ -15,6 +15,26 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+With pressbox 26.1.0 or later on the server (older ones work as before):
+
+- Lists follow the server while the app is open: new items, and what you read,
+  star or queue on another device, show up within a second or so. Coming back to
+  the app, and refreshing in the background, only ask for what changed.
+- Artwork comes from the server, scaled down, instead of from the feeds' own
+  hosts, and shows offline once it has been seen.
+- Settings lists the devices signed in as you (everyone's, for an admin) and can
+  sign them out. Sign Out, in place of Forget This Device, also makes the server
+  forget this one.
+- Ask for a Feed, in Settings: give a feed's address or its site's, and whoever
+  runs the server sees the request there (`pressboxctl requests`).
+- Changes made offline are sent with the time they were made, so they don't undo
+  newer ones from another device.
+
+And with any server:
+
+- Mark All as Read leaves items that arrived after the list was shown unread.
+- The app shows the server's reason when it refuses something. When pairing is
+  turned off it says how to get a token instead.
 - A demo, for trying pressbox without a server: Try the Demo, on the first
   screen, fills the app with sample feeds and a podcast with chapters and a
   transcript, served from inside the app (the feeds of pressbox's

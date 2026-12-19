@@ -23,6 +23,30 @@ struct Outbox: Codable, Equatable {
   /// The latest Up Next queue, sent after the rest: the server takes items
   /// marked read out of it.
   var queue: [Int64]?
+  /// When each change was made, in Unix seconds, by `key`. `nil` in files from
+  /// before it was kept.
+  private var times: [String: Int64]?
+
+  private static func key(_ change: Change) -> String {
+    switch change {
+    case .read(let id, _): "read \(id)"
+    case .starred(let id, _): "starred \(id)"
+    case .position(let id, _): "position \(id)"
+    case .queue: "queue"
+    }
+  }
+
+  /// When `change` was made, if that is known.
+  func time(of change: Change) -> Int64? { times?[Self.key(change)] }
+
+  /// `item`, as the server has it, with the changes it doesn't know of yet.
+  func applied(to item: Item) -> Item {
+    var item = item
+    if let value = read[item.id] { item.read = value }
+    if let value = starred[item.id] { item.starred = value }
+    if let value = positions[item.id] { item.position = value }
+    return item
+  }
 
   var isEmpty: Bool { read.isEmpty && starred.isEmpty && positions.isEmpty && queue == nil }
 
@@ -34,7 +58,9 @@ struct Outbox: Codable, Equatable {
   }
 
   /// Keeps `change` to send later, replacing any earlier one of its kind.
-  mutating func add(_ change: Change) {
+  mutating func add(_ change: Change, at time: Date = Date()) {
+    times = times ?? [:]
+    times?[Self.key(change)] = Int64(time.timeIntervalSince1970)
     switch change {
     case .read(let id, let value): read[id] = value
     case .starred(let id, let value): starred[id] = value
@@ -46,6 +72,7 @@ struct Outbox: Codable, Equatable {
   /// Forgets any kept change of the same kind for the same item: `change`
   /// replaces it.
   mutating func supersede(with change: Change) {
+    times?[Self.key(change)] = nil
     switch change {
     case .read(let id, _): read[id] = nil
     case .starred(let id, _): starred[id] = nil
@@ -62,12 +89,13 @@ struct Outbox: Codable, Equatable {
 }
 
 extension APIClient {
-  func submit(_ change: Change) async throws {
+  /// Sends a change, made at `at` (Unix seconds) if not just now.
+  func submit(_ change: Change, at: Int64? = nil) async throws {
     switch change {
-    case .read(let id, let value): try await setRead(id, value)
-    case .starred(let id, let value): try await setStarred(id, value)
-    case .position(let id, let value): try await setPosition(id, value)
-    case .queue(let ids): try await setQueue(ids)
+    case .read(let id, let value): try await setRead(id, value, at: at)
+    case .starred(let id, let value): try await setStarred(id, value, at: at)
+    case .position(let id, let value): try await setPosition(id, value, at: at)
+    case .queue(let ids): try await setQueue(ids, at: at)
     }
   }
 }

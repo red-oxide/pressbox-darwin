@@ -354,14 +354,10 @@ struct ItemTile: View {
     return item.resumeAt > 0 ? "circle.lefthalf.filled" : "waveform"
   }
 
-  private var artwork: URL? {
-    let image = item.media?.image ?? store.feeds.first { $0.id == item.feedId }?.image
-    return URL(artwork: image)
-  }
-
   var body: some View {
     TileArtwork(
-      url: artwork, symbol: item.isEpisode ? "headphones" : "newspaper", title: item.title,
+      picture: store.picture(for: item), symbol: item.isEpisode ? "headphones" : "newspaper",
+      title: item.title,
       detail: Text(verbatim: "\(feedTitle) · ")
         + Text(item.publishedDate, format: .relative(presentation: .numeric)),
       unread: !item.read, emphasized: !item.read

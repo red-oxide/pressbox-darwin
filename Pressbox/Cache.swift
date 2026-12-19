@@ -12,6 +12,8 @@ struct Snapshot: Codable {
   var articles: [Int64: Item] = [:]
   /// The Up Next queue; `nil` if the server has none.
   var queue: [Item]?
+  /// Where to ask the server for changes since all this.
+  var since: String?
 }
 
 enum Cache {

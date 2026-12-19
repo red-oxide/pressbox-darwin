@@ -158,7 +158,7 @@ private struct SourceTile: View {
   @Environment(Store.self) private var store
   let title: String
   var symbol = "dot.radiowaves.up.forward"
-  var image: URL?
+  var picture: Picture?
   var unread = 0
   var error: String?
   let source: Source
@@ -176,7 +176,7 @@ private struct SourceTile: View {
     title = feed.title
     // The News and Podcasts toggles' symbols.
     symbol = feed.hasEpisodes && !feed.hasNews ? "headphones" : "newspaper"
-    image = URL(artwork: feed.image)
+    picture = feed.picture
     self.unread = unread
     error = feed.lastError
     source = .feed(feed.id)
@@ -187,7 +187,7 @@ private struct SourceTile: View {
       store.source = source
     } label: {
       TileLabel(
-        title: title, symbol: symbol, image: image, count: unread, error: error)
+        title: title, symbol: symbol, picture: picture, count: unread, error: error)
     }
     .buttonStyle(.plain)
     .tileSelected(store.source == source)
@@ -198,13 +198,13 @@ private struct SourceTile: View {
 private struct TileLabel: View {
   let title: String
   let symbol: String
-  var image: URL?
+  var picture: Picture?
   var count = 0
   var error: String?
 
   var body: some View {
-    TileArtwork(url: image, symbol: symbol, title: title)
-      .overlay(alignment: .topTrailing) { TileBadge(count: count, onOrange: image == nil) }
+    TileArtwork(picture: picture, symbol: symbol, title: title)
+      .overlay(alignment: .topTrailing) { TileBadge(count: count, onOrange: picture == nil) }
       .overlay(alignment: .topLeading) {
         if let error {
           Image(systemName: "exclamationmark.triangle.fill")

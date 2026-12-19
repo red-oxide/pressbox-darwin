@@ -26,7 +26,7 @@ enum Tiles {
 /// shade at the bottom, or, with no artwork (until it loads, or if it
 /// can't), an orange tile with a large symbol over the text.
 struct TileArtwork: View {
-  let url: URL?
+  let picture: Picture?
   let symbol: String
   let title: String
   /// A line above the title: an item's feed and age.
@@ -40,16 +40,10 @@ struct TileArtwork: View {
     Color.clear
       .aspectRatio(1, contentMode: .fit)
       .overlay {
-        if let url {
-          AsyncImage(url: url) { phase in
-            if let image = phase.image {
-              image.resizable().scaledToFill().accessibilityHidden(true)
-                .overlay(alignment: .bottom) { shadedText }
-            } else {
-              plainTile
-            }
-          }
-        } else {
+        PictureView(picture: picture, size: .full) { image in
+          image.resizable().scaledToFill().accessibilityHidden(true)
+            .overlay(alignment: .bottom) { shadedText }
+        } placeholder: {
           plainTile
         }
       }
