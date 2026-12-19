@@ -6,6 +6,10 @@ import Testing
 
 @testable import Pressbox
 
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
+
 // The app's logic that can be tested without its screens or a server: the
 // offline outbox, downloads' bookkeeping, what makes the widgets redraw, the
 // API's JSON, and time formatting.
@@ -64,6 +68,24 @@ struct OutboxTests {
     #expect(outbox.positions == [1: 20])
     outbox.remove(.position(1, 20))
     #expect(outbox.isEmpty)
+  }
+
+  @Test func keepsMarkAllAsRead() throws {
+    let news = MarkRead(source: .tag("news"), media: nil, from: 9, at: 500)
+    var outbox = Outbox()
+    outbox.add(.read(1, false), at: Date(timeIntervalSince1970: 400))
+    outbox.add(.read(2, false), at: Date(timeIntervalSince1970: 600))
+    outbox.add(.read(3, false), at: Date(timeIntervalSince1970: 400))
+    outbox.forgetRead([1, 2], until: 500)
+    outbox.add(.markAll(news))
+    outbox.add(.markAll(news))
+    #expect(outbox.read == [2: false, 3: false], "marked unread after it, or not in it")
+    #expect(outbox.changes.first == .markAll(news), "before what came after it")
+    #expect(outbox.changes.count == 3)
+    let data = try JSONEncoder().encode(outbox)
+    #expect(try JSONDecoder().decode(Outbox.self, from: data) == outbox)
+    outbox.remove(.markAll(news))
+    #expect(!outbox.hasMarkAll && !outbox.isEmpty)
   }
 
   @Test func roundTripsThroughJSON() throws {
@@ -285,5 +307,28 @@ struct ArtworkURLTests {
 
   @Test func nothingFromNothing() {
     #expect(URL(artwork: nil) == nil)
+  }
+}
+
+struct FailureTests {
+  @Test func changesAreKeptUnlessRefused() {
+    for code in [
+      URLError.Code.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .timedOut,
+    ] {
+      let error: Error = URLError(code)
+      #expect(error.isOffline && error.isWorthRetrying, "\(code)")
+    }
+    let insecure: Error = URLError(.secureConnectionFailed)
+    #expect(!insecure.isOffline && insecure.isWorthRetrying)
+    for error in [
+      APIError.unauthorized, .status(500), .status(503), .status(408), .refused(429, "slow down"),
+    ] {
+      #expect(error.isWorthRetrying && !error.isOffline, "\(error)")
+    }
+    for error in [APIError.notFound, .forbidden, .refused(400, "no"), .status(422)] {
+      #expect(!error.isWorthRetrying, "\(error)")
+    }
+    let cancelled: Error = URLError(.cancelled)
+    #expect(cancelled.isCancellation && CancellationError().isCancellation)
   }
 }

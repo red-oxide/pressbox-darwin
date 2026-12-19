@@ -50,7 +50,9 @@ final class Downloads {
   /// The tasks under way, by item id.
   @ObservationIgnored private var tasks: [Int64: (task: URLSessionDownloadTask, info: TaskInfo)] =
     [:]
-  @ObservationIgnored private var eventsDone: CheckedContinuation<Void, Never>?
+  /// Finds the tasks of an earlier run of the app.
+  @ObservationIgnored private var reconnecting: Task<Void, Never>?
+  @ObservationIgnored private var eventsDone: [CheckedContinuation<Void, Never>] = []
   @ObservationIgnored private var eventsFinished = false
 
   private init() {
@@ -60,7 +62,7 @@ final class Downloads {
     saved = Self.loadIndex()
     // Drop entries whose file is gone (deleted by hand, or the OS).
     saved = saved.filter { FileManager.default.fileExists(atPath: Self.url(of: $0.value).path) }
-    Task { await reconnect() }
+    reconnecting = Task { @MainActor in await self.reconnect() }
   }
 
   // MARK: Asking
@@ -168,6 +170,9 @@ final class Downloads {
   /// and removes downloads that are done with. `unread` is the newest unread
   /// episodes, newest first.
   func sync(unread: [Item], api: APIClient) async {
+    // Just started, in the background say: the downloads still under way must be
+    // known first, or they would be started again.
+    await reconnecting?.value
     let wanted = unread.filter { Self.canDownload($0) }.prefix(Self.automaticLimit)
     let wantedIDs = Set(wanted.map(\.id))
     let unreadIDs = Set(unread.map(\.id))
@@ -199,7 +204,20 @@ final class Downloads {
       eventsFinished = false
       return
     }
-    await withCheckedContinuation { eventsDone = $0 }
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { waiting in
+        if Task.isCancelled { waiting.resume() } else { eventsDone.append(waiting) }
+      }
+    } onCancel: {
+      // Out of time: let iOS suspend the app. What is left comes next time.
+      Task { @MainActor in Downloads.shared.stopWaiting() }
+    }
+  }
+
+  private func stopWaiting() {
+    let waiting = eventsDone
+    eventsDone = []
+    for one in waiting { one.resume() }
   }
 
   // MARK: From the session
@@ -213,6 +231,7 @@ final class Downloads {
         task.cancel()
         continue
       }
+      guard tasks[info.id] == nil else { continue }
       tasks[info.id] = (task, info)
       progress[info.id] = task.progress.fractionCompleted
     }
@@ -246,12 +265,7 @@ final class Downloads {
   }
 
   fileprivate func backgroundEventsFinished() {
-    if let eventsDone {
-      self.eventsDone = nil
-      eventsDone.resume()
-    } else {
-      eventsFinished = true
-    }
+    if eventsDone.isEmpty { eventsFinished = true } else { stopWaiting() }
   }
 
   // MARK: Files

@@ -96,6 +96,8 @@ final class Playback {
   @ObservationIgnored private var endObserver: NSObjectProtocol?
   @ObservationIgnored private var statusObserver: NSKeyValueObservation?
   @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+  @ObservationIgnored private var routeObserver: NSObjectProtocol?
+  @ObservationIgnored private var pauseObserver: NSKeyValueObservation?
   @ObservationIgnored private var saved = 0
   @ObservationIgnored private var artwork: MPMediaItemArtwork?
 
@@ -110,6 +112,7 @@ final class Playback {
     rate = defaultRate
     setUpRemoteCommands()
     observeInterruptions()
+    observePauses()
   }
 
   /// A call or another app's audio pauses the episode; it resumes after if
@@ -125,11 +128,55 @@ final class Playback {
       MainActor.assumeIsolated {
         guard let self, self.item != nil else { return }
         switch type {
-        case .began: self.isPlaying = false
+        case .began: self.pausedBySystem()
         case .ended where options?.contains(.shouldResume) ?? false: self.resume()
         default: break
         }
       }
+    }
+  }
+
+  /// Pauses that didn't come from this app's buttons: headphones unplugged or
+  /// a Bluetooth device gone, and whatever else stops the player.
+  private func observePauses() {
+    pauseObserver = player.observe(\.timeControlStatus) { [weak self] _, _ in
+      Task { @MainActor in self?.noticePause() }
+    }
+    routeObserver = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+        .flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+      guard reason == .oldDeviceUnavailable else { return }
+      // The player pauses by itself, perhaps a moment later.
+      MainActor.assumeIsolated { self?.saveNow() }
+    }
+  }
+
+  /// The player stopped while this still says it plays.
+  private func noticePause() {
+    guard isPlaying, player.timeControlStatus == .paused else { return }
+    // At the end it stops too: `finish` takes it from there.
+    if let duration, player.currentTime().seconds >= duration - 0.5 { return }
+    pausedBySystem()
+  }
+
+  private func pausedBySystem() {
+    isPlaying = false
+    updateNowPlaying()
+    saveNow()
+  }
+
+  /// Saves the position as it is now, not as of the last tick. With the sound
+  /// gone iOS soon suspends the app, so this asks for the time to send it.
+  private func saveNow() {
+    guard item != nil else { return }
+    let now = player.currentTime()
+    if !isLoading, now.isNumeric { position = now.seconds }
+    let task = UIApplication.shared.beginBackgroundTask(withName: "Save position")
+    Task { @MainActor in
+      await self.save()
+      UIApplication.shared.endBackgroundTask(task)
     }
   }
 
@@ -295,7 +342,7 @@ final class Playback {
     player.pause()
     isPlaying = false
     updateNowPlaying()
-    Task { await save() }
+    saveNow()
   }
 
   func resume() {
@@ -414,7 +461,7 @@ final class Playback {
     if let d = player.currentItem?.duration, d.isNumeric, d.seconds > 0 {
       duration = d.seconds
     }
-    isPlaying = player.timeControlStatus != .paused
+    if player.timeControlStatus == .paused { noticePause() } else { isPlaying = true }
     if abs(Int(position) - saved) >= Self.saveEvery {
       Task { await save() }
     }
