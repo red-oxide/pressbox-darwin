@@ -19,9 +19,9 @@ jobs:
   screenshots:
     name: screenshots (iOS Simulator)
     runs-on: xcode-27
-    # A whole run takes about 25 minutes; stop a hung xcodebuild well before
-    # the 6-hour default.
-    timeout-minutes: 45
+    # About 10 minutes of setup and build, then the screenshots (up to 45
+    # minutes with a retry); stop anything hung well before the 6-hour default.
+    timeout-minutes: 70
 
     steps:
       - name: Checkout repository
@@ -57,20 +57,32 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen
 
-      - name: Boot a simulator
+      # The runner has 7 GB and 3 CPUs, and runs with a simulator booted
+      # through the build hung, so pick one here but boot it only for each
+      # pass of the screenshots, and shut it down after.
+      - name: Pick a simulator
         run: |
-          # Whichever iPhone simulator the runner has.
-          simulator=$(xcrun simctl list devices available --json \
-            | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl shutdown all || true
+          # The same model as the image's iPhone 18 Pro (the website's
+          # screenshots are of that), and nothing else: another model can lay
+          # the app out differently, without the buttons the test taps.
+          device_type=$(xcrun simctl list devices available --json | jq -r '
+            [.devices[][] | select(.name == "iPhone 18 Pro")][0].deviceTypeIdentifier')
+          # A new one on the newest iOS runtime that has that model, to match
+          # Xcode's SDK: the image only has one on an older runtime, and
+          # launching the test runner on it hung. (Some runtimes are for one
+          # new model only, so pick by model, not just by version.)
+          runtime_id=$(xcrun simctl list runtimes available --json \
+            | jq -r --arg t "$device_type" '
+              [.runtimes[] | select(.platform == "iOS")
+                | select(any(.supportedDeviceTypes[]; .identifier == $t))]
+              | sort_by(.version | split(".") | map(tonumber)) | last.identifier')
+          echo "Runtime: $runtime_id; device type: $device_type"
+          [ "$runtime_id" != null ] \
+            || { echo "::error::no iOS runtime supports $device_type"; exit 1; }
+          simulator=$(xcrun simctl create "Screenshots" "$device_type" "$runtime_id")
           echo "Simulator: $simulator"
           echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
-          xcrun simctl boot "$simulator"
-          xcrun simctl bootstatus "$simulator"
-          # Apple's marketing status bar: 9:41, full signal and battery.
-          xcrun simctl status_bar "$simulator" override \
-            --time 9:41 --dataNetwork wifi --wifiBars 3 \
-            --cellularMode active --cellularBars 4 \
-            --batteryState charged --batteryLevel 100
 
       # Runs have hung in the build and in the test, and the runner then
       # stopped answering: cancels were slow and the logs never got uploaded.
@@ -139,13 +151,64 @@ jobs:
       - name: Take the screenshots
         # A hang fails this step (not the whole job), so the test results
         # still get uploaded.
-        timeout-minutes: 20
+        # Two appearances at up to 12 minutes each, and a retry.
+        timeout-minutes: 45
         run: |
           mkdir screenshots
+
+          # One pass. The simulator is new, so the first pass boots it clean;
+          # later passes just remove the app and its keychain, and a retry
+          # erases it (erasing means a slow first boot again). Launching the
+          # test runner has taken 6 to 9 minutes, and has hung before any test
+          # started (where XCTest's own time limit doesn't reach), so give the
+          # pass 12 minutes.
+          take() {
+            appearance=$1 attempt=$2
+            if [ "$attempt" -gt 1 ]; then
+              xcrun simctl shutdown "$SIMULATOR" 2>/dev/null || true
+              xcrun simctl erase "$SIMULATOR"
+            fi
+            xcrun simctl boot "$SIMULATOR" 2>/dev/null || true
+            xcrun simctl bootstatus "$SIMULATOR"
+            xcrun simctl uninstall "$SIMULATOR" org.red-oxide.pressbox || true
+            xcrun simctl keychain "$SIMULATOR" reset
+            # Apple's marketing status bar: 9:41, full signal and battery.
+            xcrun simctl status_bar "$SIMULATOR" override \
+              --time 9:41 --dataNetwork wifi --wifiBars 3 \
+              --cellularMode active --cellularBars 4 \
+              --batteryState charged --batteryLevel 100
+            xcrun simctl ui "$SIMULATOR" appearance "$appearance"
+
+            TEST_RUNNER_SCREENSHOTS_DIR="$PWD/screenshots" \
+            TEST_RUNNER_SCREENSHOTS_SUFFIX="$appearance" \
+            xcodebuild test-without-building \
+              -project Pressbox.xcodeproj \
+              -scheme PressboxScreenshots \
+              -destination "id=$SIMULATOR" \
+              -derivedDataPath build \
+              -resultBundlePath "results-$appearance-$attempt.xcresult" \
+              -test-timeouts-enabled YES \
+              -maximum-test-execution-time-allowance 300 \
+              -collect-test-diagnostics never &
+            test=$!
+            for _ in $(seq 720); do
+              kill -0 "$test" 2>/dev/null || break
+              sleep 1
+            done
+            if kill -0 "$test" 2>/dev/null; then
+              echo "::warning::the $appearance pass (attempt $attempt) took over 12 minutes; stopping it"
+              kill "$test"
+              wait "$test" || true
+              status=1
+            else
+              wait "$test" && status=0 || status=$?
+            fi
+            return "$status"
+          }
+
           for appearance in light dark; do
             # A fresh demo server each time (it keeps what the app did, like
-            # the episode's position, in a throwaway database), and a fresh
-            # install.
+            # the episode's position, in a throwaway database).
             python3 pressbox-server/demo/demo.py pressbox-server/target/release/pressboxd \
               > "demo-$appearance.log" 2>&1 &
             demo=$!
@@ -156,20 +219,9 @@ jobs:
             grep -q 'pressbox demo:' "demo-$appearance.log" \
               || { cat "demo-$appearance.log"; exit 1; }
 
-            xcrun simctl uninstall "$SIMULATOR" org.red-oxide.pressbox || true
-            xcrun simctl keychain "$SIMULATOR" reset
-            xcrun simctl ui "$SIMULATOR" appearance "$appearance"
-
-            TEST_RUNNER_SCREENSHOTS_DIR="$PWD/screenshots" \
-            TEST_RUNNER_SCREENSHOTS_SUFFIX="$appearance" \
-            xcodebuild test-without-building \
-              -project Pressbox.xcodeproj \
-              -scheme PressboxScreenshots \
-              -destination "id=$SIMULATOR" \
-              -derivedDataPath build \
-              -resultBundlePath "results-$appearance.xcresult" \
-              -test-timeouts-enabled YES \
-              -maximum-test-execution-time-allowance 600
+            # Once more if it fails or hangs.
+            take "$appearance" 1 || take "$appearance" 2 \
+              || { kill "$demo"; exit 1; }
 
             kill "$demo"
             wait "$demo" || true
