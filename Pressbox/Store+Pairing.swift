@@ -32,6 +32,12 @@ extension Store {
         pairCode = nil
         pairStatus = "The code expired. Try again."
       } catch is CancellationError {
+      } catch APIError.refused(403, let reason) {
+        // Pairing is turned off.
+        pairCode = nil
+        let refusal = APIError.refused(403, reason).localizedDescription
+        pairStatus =
+          "\(refusal) Whoever runs it can add this device with `pressboxctl add-device`; enter the token they give you below."
       } catch {
         pairCode = nil
         pairStatus = error.localizedDescription

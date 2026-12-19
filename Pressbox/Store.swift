@@ -48,6 +48,12 @@ final class Store {
   /// Read, starred and position changes the server hasn't had yet.
   private(set) var outbox = Outbox()
   private var isFlushing = false
+  /// Where to ask the server for changes from (see Store+Sync); `nil` before
+  /// the first load, or from a server that can't say.
+  @ObservationIgnored var since: String?
+  @ObservationIgnored var isSyncing = false
+  /// Something changed while it couldn't be asked for.
+  @ObservationIgnored var syncAgain = false
   /// The episodes to play next, in order, as the server keeps them.
   var queue: [Item] = []
   /// The server keeps a queue (older ones don't), so Up Next is shown.
@@ -129,6 +135,7 @@ final class Store {
       articles = snapshot.articles
       queue = snapshot.queue ?? []
       hasQueue = snapshot.queue != nil
+      since = snapshot.since
     }
     outbox = Cache.loadOutbox()
     playback.store = self
@@ -326,7 +333,7 @@ final class Store {
   /// server's unread counts include them. Stops if the server still can't be
   /// reached. A change the server refuses (an item it no longer has, say) is
   /// dropped, since sending it again won't help.
-  private func flushOutbox() async {
+  func flushOutbox() async {
     guard !outbox.isEmpty, !isFlushing else { return }
     isFlushing = true
     defer {
@@ -337,7 +344,7 @@ final class Store {
     // made meanwhile are sent too.
     while let change = outbox.changes.first {
       do {
-        try await api.submit(change)
+        try await api.submit(change, at: outbox.time(of: change))
       } catch  where Self.isConnectionError(error) || Self.isCancellation(error) {
         return
       } catch {
@@ -349,7 +356,9 @@ final class Store {
 
   func saveCache() {
     Cache.save(
-      Snapshot(feeds: feeds, items: items, articles: articles, queue: hasQueue ? queue : nil))
+      Snapshot(
+        feeds: feeds, items: items, articles: articles, queue: hasQueue ? queue : nil,
+        since: since))
   }
 
   func reload() async {
@@ -358,9 +367,10 @@ final class Store {
       return
     }
     isLoading = true
-    defer { isLoading = false }
     await flushOutbox()
     await run {
+      // Before the lists, so nothing in between is missed.
+      since = try await api.changes(since: nil)?.next
       feeds = try await api.feeds()
       try await loadItems()
       try await loadQueue()
@@ -369,22 +379,24 @@ final class Store {
       // Older servers don't have the endpoint; that's not an error.
       if serverVersion == nil { serverVersion = try? await api.version() }
     }
+    isLoading = false
     await checkBadgeAllowed()
     updateBadge()
     saveCache()
     updateWidgets()
     await syncDownloads()
     await prefetchUnread()
+    if syncAgain, since != nil { await sync() }
   }
 
   /// Downloads the newest unread episodes, and removes downloads done with.
-  private func syncDownloads() async {
+  func syncDownloads() async {
     guard let unread = try? await api.unreadEpisodes(limit: 50) else { return }
     await Downloads.shared.sync(unread: unread, api: api)
   }
 
   /// Deletes an episode's download, unless it is the one playing.
-  private func dropDownload(_ id: Int64) {
+  func dropDownload(_ id: Int64) {
     guard playback.item?.id != id else { return }
     Downloads.shared.remove(id)
   }
@@ -394,10 +406,17 @@ final class Store {
     // A Mark all as read still waiting out its toast goes to the server
     // first, so the items come back read.
     await commitMarkAll(thenReload: false)
+    let before = since
     let page = try await api.items(
       source: source, unreadOnly: unreadOnly, search: search, media: media)
     items = page.items
     nextPage = page.next
+    // Changes merged into the old list meanwhile may be missing from this one:
+    // ask for them again.
+    if since != before {
+      since = before
+      Task { await sync() }
+    }
   }
 
   func select(_ source: Source?) async {
@@ -480,7 +499,7 @@ final class Store {
 
   /// Downloads the content of unread items not cached yet, so they can be
   /// read offline.
-  private func prefetchUnread() async {
+  func prefetchUnread() async {
     let missing = items.filter { !$0.read && articles[$0.id] == nil }.prefix(30)
     guard !missing.isEmpty else { return }
     for item in missing {
@@ -554,7 +573,7 @@ final class Store {
     }
     let unreadItems = Set(items.filter { !$0.read && affected($0) }.map(\.id))
     pendingMarkAll = PendingMarkAll(
-      source: source, media: media, feeds: targets,
+      list: MarkRead(source: source, media: media, from: search == nil ? items.first?.id : nil),
       before: Dictionary(
         feeds.filter { marked.contains($0.id) }.map { ($0.id, $0) },
         uniquingKeysWith: { a, _ in a }),
@@ -588,16 +607,7 @@ final class Store {
     guard let pending = pendingMarkAll else { return }
     pendingMarkAll = nil
     if undoable?.kind == .markAll { hideUndo() }
-    await run {
-      if let media = pending.media {
-        // Only news, or only episodes: the list's own filters, in one
-        // request.
-        _ = try await api.markRead(MarkRead(source: pending.source, media: media))
-      } else {
-        // Feed by feed, which servers without items/read-all have too.
-        for id in pending.feeds { _ = try await api.markFeedRead(id) }
-      }
-    }
+    await run { _ = try await api.markRead(pending.list) }
     if thenReload { await reload() }
   }
 
@@ -638,6 +648,15 @@ final class Store {
     await reload()
   }
 
+  /// Signs out: the server forgets this device's token, if it can be reached,
+  /// and the app forgets everything.
+  func signOut() async {
+    let api = self.api
+    let demo = isDemo
+    forget()
+    if !demo { try? await api.signOut() }
+  }
+
   func forget() {
     playback.discard()
     // Leaving the demo: back to an empty address to connect to.
@@ -653,6 +672,9 @@ final class Store {
     queue = []
     hasQueue = false
     latestUnread = []
+    since = nil
+    UserDefaults.standard.removeObject(forKey: Self.backgroundSince)
+    Pictures.shared.removeAll()
     updateWidgets()
     Downloads.shared.removeAll()
     outbox = Outbox()

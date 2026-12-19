@@ -22,12 +22,8 @@ struct Undoable: Identifiable {
 /// goes, so Undo needs nothing from the server (which can't mark a feed
 /// unread again). What the lists showed before, to put back on Undo.
 struct PendingMarkAll {
-  /// The list marked, and which kind of its items (`media`, as for item
-  /// lists: `nil` for both).
-  let source: Source
-  let media: Bool?
-  /// The feeds to mark read on the server.
-  let feeds: [String]
+  /// The list to mark read on the server, from the newest item it showed.
+  let list: MarkRead
   /// The feeds as they were before, for their unread counts.
   let before: [String: Feed]
   /// The items in the lists that were unread.

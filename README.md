@@ -71,6 +71,10 @@ goes back to connecting a server. It's also how App Review tries the app.
 
 Settings also has:
 
+- **Signed-In Devices**, with when each was last used, to sign one out (a lost
+  phone, say). Admins see everyone's.
+- **Ask for a Feed**: feeds are declared on the server, so this takes a feed's
+  address or its site's, and whoever runs the server sees the request there.
 - **Approve a device**, for pairing other clients from your phone. Admins can
   approve a device for another user.
 - **Require Face ID**, which locks the app whenever it goes to the background.
@@ -162,6 +166,12 @@ picture.
 
 The position is saved on the server every 15 seconds and when you pause or stop,
 so playback resumes where you left off here or in any other pressbox client.
+
+While the app is open it hears from the server when something changes, so new
+items and what you do on other devices show up by themselves. An item read
+elsewhere stays in an unread list until you leave the app or pull to refresh, so
+nothing moves under you. This, the devices, asking for feeds and artwork from
+the server need pressbox 26.1.0; with an older one, pull to refresh.
 
 Search is in the item list. Opened articles, and the content of up to 30 unread
 items per refresh, are saved for offline reading. The token is kept in the
