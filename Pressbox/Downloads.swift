@@ -108,13 +108,19 @@ final class Downloads {
       if current.info.kind == kind || kind == .audio { return }
       current.task.cancel()
     }
-    var request = URLRequest(url: url)
-    request.allowsCellularAccess = cellular
-    request.allowsExpensiveNetworkAccess = cellular
     let info = TaskInfo(
       id: item.id, kind: kind,
       automatic: automatic && saved[item.id] == nil,
       ext: DownloadFiles.fileExtension(of: enclosure))
+    // The demo's episodes are on disk already (see Demo), where a background
+    // session can't fetch from: copy them instead.
+    if url.isFileURL {
+      copy(url, info)
+      return
+    }
+    var request = URLRequest(url: url)
+    request.allowsCellularAccess = cellular
+    request.allowsExpensiveNetworkAccess = cellular
     let task = session.downloadTask(with: request)
     task.taskDescription = info.description
     if let length = enclosure.length, length > 0 {
@@ -124,6 +130,22 @@ final class Downloads {
     progress[item.id] = 0
     failures[item.id] = nil
     task.resume()
+  }
+
+  /// Saves a file on disk as an episode's download, as if it were fetched.
+  private func copy(_ file: URL, _ info: TaskInfo) {
+    let fileManager = FileManager.default
+    let destination = Self.folder.appending(path: info.file)
+    do {
+      try fileManager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+      try? fileManager.removeItem(at: destination)
+      try fileManager.copyItem(at: file, to: destination)
+    } catch {
+      failed(info, message: error.localizedDescription)
+      return
+    }
+    let size = (try? destination.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+    finished(info, file: info.file, bytes: Int64(size))
   }
 
   /// Cancels or deletes an episode's download.

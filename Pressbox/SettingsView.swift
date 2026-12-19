@@ -22,7 +22,8 @@ struct SettingsView: View {
         if store.isConfigured {
           Section("Server") {
             ConnectionStatus()
-            LabeledContent("Address", value: store.server)
+            LabeledContent(
+              "Address", value: store.isDemo ? "Demo, with sample feeds" : store.server)
             if let version = store.serverVersion {
               LabeledContent("Version", value: "pressboxd \(version.version)")
             }
@@ -33,7 +34,9 @@ struct SettingsView: View {
               }
             }
           }
-          approveSection
+          if !store.isDemo {
+            approveSection
+          }
           Section {
             Toggle(Self.lockLabel, isOn: $store.lockEnabled)
             Toggle("Mark as Read When Scrolled Past", isOn: $store.markReadOnScroll)
@@ -53,15 +56,23 @@ struct SettingsView: View {
             watchSection
           }
           downloadsSection
-          Section {
-            Button("Forget This Device", role: .destructive) { confirmForget = true }
-              .confirmationDialog("Forget this device?", isPresented: $confirmForget) {
-                Button("Forget", role: .destructive) { store.forget() }
-              }
-          } footer: {
-            Text(
-              "Removes the token and saved items. Revoke it on the server with `pressboxctl revoke`."
-            )
+          if store.isDemo {
+            Section {
+              Button("Leave the Demo", role: .destructive) { store.forget() }
+            } footer: {
+              Text("Back to connecting to a pressbox server of your own.")
+            }
+          } else {
+            Section {
+              Button("Forget This Device", role: .destructive) { confirmForget = true }
+                .confirmationDialog("Forget this device?", isPresented: $confirmForget) {
+                  Button("Forget", role: .destructive) { store.forget() }
+                }
+            } footer: {
+              Text(
+                "Removes the token and saved items. Revoke it on the server with `pressboxctl revoke`."
+              )
+            }
           }
         } else {
           pairSection
@@ -140,6 +151,18 @@ struct SettingsView: View {
         }
         .disabled(manualToken.isEmpty || server.isEmpty)
       }
+    }
+    Section {
+      Button("Try the Demo") {
+        Task {
+          await store.startDemo()
+          if store.errorMessage == nil { dismiss() }
+        }
+      }
+    } footer: {
+      Text(
+        "No server yet? Try pressbox with sample feeds and a podcast, inside the app. Leave the demo in Settings."
+      )
     }
   }
 

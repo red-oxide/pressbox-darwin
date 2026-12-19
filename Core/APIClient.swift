@@ -68,6 +68,8 @@ struct APIClient: Sendable {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONEncoder().encode(body)
     }
+    // The demo (see Demo) answers from inside the app.
+    let session = Demo.isDemo(server) ? Demo.session : session
     let (data, response) = try await session.data(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
