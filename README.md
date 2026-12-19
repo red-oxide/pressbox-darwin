@@ -62,6 +62,13 @@ shows a code like `K7W-4QX`: approve it on the server with
 [pairing](https://github.com/red-oxide/pressbox/blob/master/docs/pairing.md) and
 [users](https://github.com/red-oxide/pressbox/blob/master/docs/server.md#users).
 
+No server yet? **Try the Demo**, at the bottom of the first screen, fills the
+app with sample feeds and a podcast (with chapters and a transcript), all made
+up and served from inside the app, so it works offline. They're the same feeds
+as pressbox's `demo/demo.py`. What you do there (read, starred, Up Next, where
+an episode stopped) lasts until the app quits. **Leave the Demo**, in Settings,
+goes back to connecting a server. It's also how App Review tries the app.
+
 Settings also has:
 
 - **Approve a device**, for pairing other clients from your phone. Admins can

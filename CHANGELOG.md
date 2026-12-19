@@ -15,6 +15,12 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+- A demo, for trying pressbox without a server: Try the Demo, on the first
+  screen, fills the app with sample feeds and a podcast with chapters and a
+  transcript, served from inside the app (the feeds of pressbox's
+  `demo/demo.py`). Reading, starring, Up Next, playback, downloads and the
+  watch all work in it; Leave the Demo, in Settings, goes back to connecting a
+  server. It's also what App Review uses.
 - An Apple Watch app (watchOS 27). The iPhone copies the audio of the first 3
   episodes in Up Next to the watch (downloading them first if need be), and
   they play there through Bluetooth headphones, without the iPhone, the network
