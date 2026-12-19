@@ -57,20 +57,17 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen
 
-      - name: Boot a simulator
+      # The runner has 7 GB and 3 CPUs, and runs with a simulator booted
+      # through the build hung, so pick one here but boot it only for each
+      # pass of the screenshots, and shut it down after.
+      - name: Pick a simulator
         run: |
+          xcrun simctl shutdown all || true
           # Whichever iPhone simulator the runner has.
           simulator=$(xcrun simctl list devices available --json \
             | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           echo "Simulator: $simulator"
           echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
-          xcrun simctl boot "$simulator"
-          xcrun simctl bootstatus "$simulator"
-          # Apple's marketing status bar: 9:41, full signal and battery.
-          xcrun simctl status_bar "$simulator" override \
-            --time 9:41 --dataNetwork wifi --wifiBars 3 \
-            --cellularMode active --cellularBars 4 \
-            --batteryState charged --batteryLevel 100
 
       # Runs have hung in the build and in the test, and the runner then
       # stopped answering: cancels were slow and the logs never got uploaded.
@@ -156,8 +153,16 @@ jobs:
             grep -q 'pressbox demo:' "demo-$appearance.log" \
               || { cat "demo-$appearance.log"; exit 1; }
 
-            xcrun simctl uninstall "$SIMULATOR" org.red-oxide.pressbox || true
-            xcrun simctl keychain "$SIMULATOR" reset
+            # A freshly booted simulator for each pass, with nothing left
+            # over from the last.
+            xcrun simctl erase "$SIMULATOR"
+            xcrun simctl boot "$SIMULATOR"
+            xcrun simctl bootstatus "$SIMULATOR"
+            # Apple's marketing status bar: 9:41, full signal and battery.
+            xcrun simctl status_bar "$SIMULATOR" override \
+              --time 9:41 --dataNetwork wifi --wifiBars 3 \
+              --cellularMode active --cellularBars 4 \
+              --batteryState charged --batteryLevel 100
             xcrun simctl ui "$SIMULATOR" appearance "$appearance"
 
             TEST_RUNNER_SCREENSHOTS_DIR="$PWD/screenshots" \
@@ -169,10 +174,12 @@ jobs:
               -derivedDataPath build \
               -resultBundlePath "results-$appearance.xcresult" \
               -test-timeouts-enabled YES \
-              -maximum-test-execution-time-allowance 600
+              -maximum-test-execution-time-allowance 600 \
+              -collect-test-diagnostics never
 
             kill "$demo"
             wait "$demo" || true
+            xcrun simctl shutdown "$SIMULATOR"
           done
 
       - name: Compress the screenshots
