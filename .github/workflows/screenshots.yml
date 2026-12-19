@@ -72,15 +72,69 @@ jobs:
             --cellularMode active --cellularBars 4 \
             --batteryState charged --batteryLevel 100
 
-      - name: Build the app and its UI test
+      # Runs have hung in the build and in the test, and the runner then
+      # stopped answering: cancels were slow and the logs never got uploaded.
+      # These snapshots go up as an artifact straight away, so they survive
+      # a runner that stops answering later on.
+      - name: Record the runner's disk and memory
         run: |
+          mkdir diagnostics
+          {
+            date -u
+            df -h
+            sysctl hw.memsize hw.ncpu
+            vm_stat
+            memory_pressure -Q || true
+            du -sh pressbox-server/target ~/.cargo/registry 2>/dev/null || true
+            xcrun simctl list devices booted
+          } > diagnostics/before-build.txt 2>&1
+          cat diagnostics/before-build.txt
+
+      - name: Upload the runner's disk and memory
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-before-build
+          path: diagnostics/
+
+      - name: Build the app and its UI test
+        # About 5 minutes when it works.
+        timeout-minutes: 15
+        run: |
+          # The runner's disk and memory every minute, in the log.
+          ( while sleep 60; do
+              echo "::group::$(date -u +%T) disk and memory"
+              df -h / | tail -1
+              memory_pressure -Q 2>/dev/null | tail -1
+              echo "::endgroup::"
+            done ) &
+          watchdog=$!
+          set -o pipefail
           xcodebuild build-for-testing \
             -project Pressbox.xcodeproj \
             -scheme PressboxScreenshots \
             -destination "id=$SIMULATOR" \
             -configuration Debug \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build.log
+          kill "$watchdog"
+
+      - name: Record the runner's disk and memory again
+        run: |
+          {
+            date -u
+            df -h
+            vm_stat
+            memory_pressure -Q || true
+            du -sh build 2>/dev/null || true
+          } > diagnostics/before-test.txt 2>&1
+          cat diagnostics/before-test.txt
+
+      - name: Upload the runner's disk and memory again
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-before-test
+          path: diagnostics/
 
       - name: Take the screenshots
         # A hang fails this step (not the whole job), so the test results
@@ -132,8 +186,9 @@ jobs:
           name: screenshots
           path: screenshots/
 
-      # The test results (with each screenshot attached, and the failure) and
-      # the demo server's logs, to see what went wrong.
+      # The test results (with each screenshot attached, and the failure), the
+      # demo server's and the build's logs, the disk and memory snapshots, and
+      # the simulator's logs, to see what went wrong.
       - name: Upload the test results
         if: failure() || cancelled()
         uses: actions/upload-artifact@v7
@@ -142,3 +197,6 @@ jobs:
           path: |
             results-*.xcresult
             demo-*.log
+            build.log
+            diagnostics/
+            ~/Library/Logs/CoreSimulator/
