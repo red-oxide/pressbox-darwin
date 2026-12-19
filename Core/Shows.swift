@@ -59,13 +59,16 @@ struct MarkRead: Codable, Equatable {
   var tag: String?
   var unread = true
   var media: Bool?
+  /// Only this item and older ones, so any that arrived since stay unread.
+  var from: Int64?
 
-  init(source: Source, media: Bool?) {
+  init(source: Source, media: Bool?, from: Int64? = nil) {
     switch source {
     case .feed(let id): feed = id
     case .tag(let tag): self.tag = tag
     case .all, .starred: break
     }
     self.media = media
+    self.from = from
   }
 }

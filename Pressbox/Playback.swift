@@ -451,13 +451,12 @@ final class Playback {
 
   /// The episode's (or else the feed's) artwork, for the Lock Screen.
   private func loadArtwork(for item: Item) {
-    let image = item.media?.image ?? store?.feeds.first { $0.id == item.feedId }?.image
-    guard let url = URL(artwork: image) else { return }
+    guard let store, let picture = store.picture(for: item) else { return }
     Task {
-      guard let response = try? await URLSession.shared.data(from: url),
-        let picture = UIImage(data: response.0), self.item?.id == item.id
+      guard let image = await Pictures.shared.load(picture, .full, api: store.api),
+        self.item?.id == item.id
       else { return }
-      artwork = MPMediaItemArtwork(boundsSize: picture.size) { _ in picture }
+      artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
       updateNowPlaying()
     }
   }

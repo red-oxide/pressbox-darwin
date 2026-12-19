@@ -53,7 +53,11 @@ extension Store {
     try? BGTaskScheduler.shared.submit(request)
   }
 
-  /// The background refresh: fetch unread counts and set the badge.
+  /// Where the last background refresh left off, in the app's defaults.
+  nonisolated static let backgroundSince = "backgroundSince"
+
+  /// The background refresh: fetch unread counts and set the badge, if
+  /// anything changed since the last one.
   nonisolated static func backgroundRefresh() async {
     scheduleBackgroundRefresh()
     let defaults = UserDefaults.standard
@@ -61,6 +65,15 @@ extension Store {
       let token = Keychain.token()
     else { return }
     let api = APIClient(server: server, token: token)
+    let since = defaults.string(forKey: backgroundSince)
+    let changes: Changes?
+    do {
+      // `nil` from servers that can't say, which are asked for everything.
+      changes = try await api.changes(since: since)
+    } catch {
+      return
+    }
+    if since != nil, let changes, changes.isEmpty { return }
     guard let feeds = try? await api.feeds() else { return }
     let unread = feeds.filter { !$0.isArchived }.reduce(0) { $0 + $1.unread }
     if defaults.bool(forKey: "badgeEnabled") {
@@ -83,5 +96,8 @@ extension Store {
       }
     }
     WidgetStore.save(snapshot)
+    // Only now: had anything failed, the next refresh would do it all again.
+    // If there was more to tell, the next one hears the rest, and refreshes.
+    defaults.set(changes?.next, forKey: backgroundSince)
   }
 }

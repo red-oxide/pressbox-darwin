@@ -14,6 +14,8 @@ enum APIError: LocalizedError, Equatable {
   case unauthorized
   case forbidden
   case notFound
+  /// Refused, with the server's own reason.
+  case refused(Int, String)
   case status(Int)
 
   var errorDescription: String? {
@@ -23,7 +25,29 @@ enum APIError: LocalizedError, Equatable {
     case .unauthorized: "The server rejected this device's token. Pair it again in Settings."
     case .forbidden: "Only admins can approve devices for other users."
     case .notFound: "Not found. The code may be wrong or expired."
+    case .refused(_, let reason): Self.sentence(reason)
     case .status(let code): "The server returned HTTP \(code)."
+    }
+  }
+}
+
+extension APIError {
+  /// The server's messages are phrases, as in "pairing is turned off on this
+  /// server".
+  fileprivate static func sentence(_ phrase: String) -> String {
+    let text = phrase.prefix(1).uppercased() + phrase.dropFirst()
+    return text.hasSuffix(".") ? text : text + "."
+  }
+
+  /// The error for an answer that isn't a success.
+  fileprivate init(status: Int, body: Data) {
+    let reason = try? JSONDecoder().decode(ErrorBody.self, from: body).error
+    switch (status, reason) {
+    case (401, _): self = .unauthorized
+    case (404, _): self = .notFound
+    case (400..<500, .some(let reason)) where !reason.isEmpty: self = .refused(status, reason)
+    case (403, _): self = .forbidden
+    default: self = .status(status)
     }
   }
 }
@@ -41,7 +65,10 @@ struct APIClient: Sendable {
     return decoder
   }()
 
-  private func url(_ path: String, query: [URLQueryItem] = []) throws -> URL {
+  /// `name` is one more part of the path, which can have anything in it.
+  private func url(
+    _ path: String, name: String? = nil, query: [URLQueryItem] = []
+  ) throws -> URL {
     let base = server.trimmingCharacters(in: .whitespaces)
     guard !base.isEmpty else { throw APIError.notConfigured }
     guard var components = URLComponents(string: base), components.scheme != nil else {
@@ -49,18 +76,21 @@ struct APIClient: Sendable {
     }
     components.path =
       components.path.replacingOccurrences(of: "/+$", with: "", options: .regularExpression) + path
+    if let name = name?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+      components.percentEncodedPath += "/" + name
+    }
     if !query.isEmpty { components.queryItems = query }
     guard let url = components.url else { throw APIError.invalidServer }
     return url
   }
 
-  /// Sends a request and returns the body and HTTP status.
-  private func raw(
-    _ method: String, _ path: String, query: [URLQueryItem] = [], body: Encodable? = nil
-  ) async throws -> (Data, Int) {
-    var request = URLRequest(url: try url(path, query: query))
+  func request(
+    _ method: String, _ path: String, name: String? = nil, query: [URLQueryItem] = [],
+    body: Encodable? = nil, timeout: TimeInterval = 20
+  ) throws -> URLRequest {
+    var request = URLRequest(url: try url(path, name: name, query: query))
     request.httpMethod = method
-    request.timeoutInterval = 20
+    request.timeoutInterval = timeout
     if let token, !token.isEmpty {
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     }
@@ -68,23 +98,27 @@ struct APIClient: Sendable {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONEncoder().encode(body)
     }
+    return request
+  }
+
+  /// Sends a request and returns the body and HTTP status.
+  private func raw(_ request: URLRequest) async throws -> (Data, Int) {
     // The demo (see Demo) answers from inside the app.
     let session = Demo.isDemo(server) ? Demo.session : session
     let (data, response) = try await session.data(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 
+  private func send(_ request: URLRequest) async throws -> Data {
+    let (data, status) = try await raw(request)
+    guard 200..<300 ~= status else { throw APIError(status: status, body: data) }
+    return data
+  }
+
   private func send(
     _ method: String, _ path: String, query: [URLQueryItem] = [], body: Encodable? = nil
   ) async throws -> Data {
-    let (data, status) = try await raw(method, path, query: query, body: body)
-    switch status {
-    case 200..<300: return data
-    case 401: throw APIError.unauthorized
-    case 403: throw APIError.forbidden
-    case 404: throw APIError.notFound
-    default: throw APIError.status(status)
-    }
+    try await send(request(method, path, query: query, body: body))
   }
 
   private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
@@ -137,17 +171,21 @@ struct APIClient: Sendable {
     try decode(Item.self, try await send("GET", "/api/v1/items/\(id)"))
   }
 
-  func setRead(_ id: Int64, _ value: Bool) async throws {
-    _ = try await send("PUT", "/api/v1/items/\(id)/read", body: Flag(value: value))
+  // `at` is when the change was made, if that was a while ago: the server then
+  // leaves anything newer from another device alone.
+
+  func setRead(_ id: Int64, _ value: Bool, at: Int64? = nil) async throws {
+    _ = try await send("PUT", "/api/v1/items/\(id)/read", body: Flag(value: value, at: at))
   }
 
-  func setStarred(_ id: Int64, _ value: Bool) async throws {
-    _ = try await send("PUT", "/api/v1/items/\(id)/starred", body: Flag(value: value))
+  func setStarred(_ id: Int64, _ value: Bool, at: Int64? = nil) async throws {
+    _ = try await send("PUT", "/api/v1/items/\(id)/starred", body: Flag(value: value, at: at))
   }
 
   /// Saves where playback of an item's media stopped, in seconds.
-  func setPosition(_ id: Int64, _ position: Int) async throws {
-    _ = try await send("PUT", "/api/v1/items/\(id)/position", body: Position(position: position))
+  func setPosition(_ id: Int64, _ position: Int, at: Int64? = nil) async throws {
+    _ = try await send(
+      "PUT", "/api/v1/items/\(id)/position", body: Position(position: position, at: at))
   }
 
   /// The Up Next queue, in order. Throws `.notFound` from servers without one.
@@ -156,8 +194,8 @@ struct APIClient: Sendable {
   }
 
   /// Replaces the Up Next queue with these items, in order.
-  func setQueue(_ ids: [Int64]) async throws {
-    _ = try await send("PUT", "/api/v1/queue", body: QueueOrder(ids: ids))
+  func setQueue(_ ids: [Int64], at: Int64? = nil) async throws {
+    _ = try await send("PUT", "/api/v1/queue", body: QueueOrder(ids: ids, at: at))
   }
 
   /// An item's chapters; none if it has no chapters file.
@@ -179,12 +217,6 @@ struct APIClient: Sendable {
     }
   }
 
-  func markFeedRead(_ feed: String) async throws -> Int {
-    let id = feed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? feed
-    let data = try await send("POST", "/api/v1/feeds/\(id)/read-all")
-    return try decode(Updated.self, data).updated
-  }
-
   /// Marks every unread item a list shows read, in one request however many
   /// pages it has.
   func markRead(_ list: MarkRead) async throws -> Int {
@@ -194,6 +226,63 @@ struct APIClient: Sendable {
 
   func refresh() async throws {
     _ = try await send("POST", "/api/v1/refresh")
+  }
+
+  /// What changed since `since`, the `next` of an earlier answer; without it,
+  /// only where to start from. `nil` from servers before 26.1.
+  func changes(since: String?) async throws -> Changes? {
+    let query = since.map { [URLQueryItem(name: "since", value: $0)] } ?? []
+    do {
+      return try decode(Changes.self, try await send("GET", "/api/v1/changes", query: query))
+    } catch APIError.notFound {
+      return nil
+    }
+  }
+
+  /// Artwork, scaled down by the server.
+  func image(_ id: String, size: Picture.Size) async throws -> Data {
+    let query = [URLQueryItem(name: "size", value: String(size.rawValue))]
+    // The server may have to fetch it first.
+    return try await send(
+      request("GET", "/api/v1/images/\(id)", query: query, timeout: 45))
+  }
+
+  // MARK: Devices
+
+  /// The devices signed in: everyone's for an admin. Throws `.notFound` from
+  /// servers before 26.1.
+  func devices() async throws -> [Device] {
+    try decode([Device].self, try await send("GET", "/api/v1/devices"))
+  }
+
+  /// Signs another device out.
+  func removeDevice(_ name: String) async throws {
+    _ = try await send(request("DELETE", "/api/v1/devices", name: name))
+  }
+
+  /// Signs this device out: its token stops working.
+  func signOut() async throws {
+    _ = try await send("DELETE", "/api/v1/me")
+  }
+
+  // MARK: Feed requests
+
+  /// The feeds asked for and not followed yet: everyone's for an admin. Throws
+  /// `.notFound` from servers before 26.1.
+  func feedRequests() async throws -> [FeedRequest] {
+    try decode([FeedRequest].self, try await send("GET", "/api/v1/feed-requests"))
+  }
+
+  /// Asks for the feeds at `url`, a feed's address or its site's, which the
+  /// server looks for first.
+  func requestFeed(_ url: String) async throws -> FeedRequest {
+    let data = try await send(
+      request("POST", "/api/v1/feed-requests", body: NewFeedRequest(url: url), timeout: 60))
+    return try decode(FeedRequest.self, data)
+  }
+
+  func removeFeedRequest(_ id: Int64) async throws {
+    _ = try await send("DELETE", "/api/v1/feed-requests/\(id)")
   }
 
   // MARK: Pairing
@@ -207,12 +296,11 @@ struct APIClient: Sendable {
   /// The token once approved, `nil` while still waiting. Throws `.notFound`
   /// if the request was denied or expired.
   func pairPoll(_ pollId: String) async throws -> PairApproved? {
-    let (data, status) = try await raw("GET", "/api/v1/pair/\(pollId)")
+    let (data, status) = try await raw(request("GET", "/api/v1/pair/\(pollId)"))
     switch status {
     case 200: return try decode(PairApproved.self, data)
     case 202: return nil
-    case 404: throw APIError.notFound
-    default: throw APIError.status(status)
+    default: throw APIError(status: status, body: data)
     }
   }
 
