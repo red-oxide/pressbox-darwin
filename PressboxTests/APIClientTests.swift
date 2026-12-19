@@ -74,6 +74,14 @@ struct APIClientRequestTests {
     #expect(await apiError { _ = try await api.feeds() } == expected)
   }
 
+  @Test func sendsAKeptMarkAllAsRead() async throws {
+    let (api, server) = StubServer.client(body: #"{"updated":3}"#)
+    let list = MarkRead(source: .feed("news"), media: nil, from: 7, at: 500)
+    try await api.submit(.markAll(list))
+    #expect(server.last?.path == "/api/v1/items/read-all")
+    #expect(try server.last?.decode(MarkRead.self) == list)
+  }
+
   @Test func tellsTheServersReason() async {
     let (api, _) = StubServer.client(
       status: 403, body: #"{"error":"pairing is turned off on this server"}"#)

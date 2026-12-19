@@ -37,8 +37,8 @@ final class Store {
   /// When the server last answered a request.
   var lastContact: Date?
   /// Why the server can't be used, though the network is up: it rejected
-  /// this device's token, failed with a server error, or couldn't be found
-  /// or connected to securely. `nil` when it is fine or not known.
+  /// this device's token, failed with a server error, or couldn't be connected
+  /// to securely. `nil` when it is fine or not known.
   var serverProblem: String?
   // What the Store+ files use is internal, not private (Swift's private ends
   // at the file); only the store and its extensions set these.
@@ -248,7 +248,7 @@ final class Store {
       reached()
     } catch is CancellationError {
     } catch let error as URLError where error.code == .cancelled {
-    } catch  where Self.isConnectionError(error) {
+    } catch  where error.isOffline {
       isOffline = true
       errorMessage = nil
       serverProblem = nil
@@ -277,7 +277,7 @@ final class Store {
     case is APIError, is DecodingError:
       reached()
     default:
-      // A TLS failure, a name that can't be found, and the like.
+      // A TLS failure and the like.
       serverProblem = error.localizedDescription
     }
   }
@@ -289,49 +289,39 @@ final class Store {
     await run { me = try await api.me() }
   }
 
-  /// The server couldn't be reached: worth trying again later.
-  private static func isConnectionError(_ error: Error) -> Bool {
-    guard let error = error as? URLError else { return false }
-    return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost]
-      .contains(error.code)
-  }
-
-  /// Sends a change to the server, or keeps it in the outbox to send later
-  /// if the server can't be reached (or the request was cancelled). Returns
-  /// false only if the server refused it.
+  /// Sends a change to the server. It is kept on disk until the server has it,
+  /// as iOS may end the app before then, and sent again later if the server
+  /// can't take it now. Returns false only if the server refused it.
   func send(_ change: Change) async -> Bool {
-    let before = outbox
-    defer { if outbox != before { Cache.saveOutbox(outbox) } }
+    outbox.add(change)
+    Cache.saveOutbox(outbox)
     // While the outbox is being sent, queue behind it, so an older change to
     // the same item can't reach the server after this one.
-    if isFlushing {
-      outbox.add(change)
-      return true
-    }
-    outbox.supersede(with: change)
+    if isFlushing { return true }
     do {
       try await api.submit(change)
       errorMessage = nil
       isOffline = false
       reached()
-    } catch  where Self.isConnectionError(error) || Self.isCancellation(error) {
-      isOffline = isOffline || Self.isConnectionError(error)
-      outbox.add(change)
+    } catch  where error.isCancellation {
+      return true
     } catch {
+      isOffline = error.isOffline
+      if !isOffline { failed(error) }
+      if error.isWorthRetrying { return true }
       errorMessage = error.localizedDescription
-      failed(error)
+      outbox.remove(change)
+      Cache.saveOutbox(outbox)
       return false
     }
+    outbox.remove(change)
+    Cache.saveOutbox(outbox)
     return true
   }
 
-  private static func isCancellation(_ error: Error) -> Bool {
-    error is CancellationError || (error as? URLError)?.code == .cancelled
-  }
-
   /// Sends the changes kept while offline, before anything is loaded so the
-  /// server's unread counts include them. Stops if the server still can't be
-  /// reached. A change the server refuses (an item it no longer has, say) is
+  /// server's unread counts include them. Stops if the server still can't take
+  /// them. A change the server refuses (an item it no longer has, say) is
   /// dropped, since sending it again won't help.
   func flushOutbox() async {
     guard !outbox.isEmpty, !isFlushing else { return }
@@ -345,7 +335,7 @@ final class Store {
     while let change = outbox.changes.first {
       do {
         try await api.submit(change, at: outbox.time(of: change))
-      } catch  where Self.isConnectionError(error) || Self.isCancellation(error) {
+      } catch  where error.isCancellation || error.isWorthRetrying {
         return
       } catch {
         // Refused: drop it.
@@ -367,6 +357,8 @@ final class Store {
       return
     }
     isLoading = true
+    // First, so the server's counts and items have it.
+    await commitMarkAll(thenReload: false)
     await flushOutbox()
     await run {
       // Before the lists, so nothing in between is missed.
@@ -406,6 +398,7 @@ final class Store {
     // A Mark all as read still waiting out its toast goes to the server
     // first, so the items come back read.
     await commitMarkAll(thenReload: false)
+    if outbox.hasMarkAll { await flushOutbox() }
     let before = since
     let page = try await api.items(
       source: source, unreadOnly: unreadOnly, search: search, media: media)
@@ -573,7 +566,9 @@ final class Store {
     }
     let unreadItems = Set(items.filter { !$0.read && affected($0) }.map(\.id))
     pendingMarkAll = PendingMarkAll(
-      list: MarkRead(source: source, media: media, from: search == nil ? items.first?.id : nil),
+      list: MarkRead(
+        source: source, media: media, from: search == nil ? items.first?.id : nil,
+        at: Int64(Date().timeIntervalSince1970)),
       before: Dictionary(
         feeds.filter { marked.contains($0.id) }.map { ($0.id, $0) },
         uniquingKeysWith: { a, _ in a }),
@@ -601,13 +596,15 @@ final class Store {
     offerUndo(.markAll, count == 1 ? "Marked 1 item as read" : "Marked \(count) items as read")
   }
 
-  /// Sends a Mark all as read that was waiting for its toast to go, then
+  /// Sends a Mark all as read that was waiting for its toast to go (or keeps
+  /// it, like other changes, until the server can be reached), then
   /// (with `thenReload`) reloads, for the server's counts.
   func commitMarkAll(thenReload: Bool = true) async {
     guard let pending = pendingMarkAll else { return }
     pendingMarkAll = nil
     if undoable?.kind == .markAll { hideUndo() }
-    await run { _ = try await api.markRead(pending.list) }
+    outbox.forgetRead(pending.items, until: pending.list.at ?? 0)
+    _ = await send(.markAll(pending.list))
     if thenReload { await reload() }
   }
 
@@ -659,6 +656,10 @@ final class Store {
 
   func forget() {
     playback.discard()
+    // What was about to be sent isn't for the next server.
+    hideUndo()
+    pendingMarkAll = nil
+    scrolledRead = []
     // Leaving the demo: back to an empty address to connect to.
     if isDemo {
       server = ""

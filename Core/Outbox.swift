@@ -3,13 +3,15 @@
 
 import Foundation
 
-/// A change to an item that is sent to the server.
+/// A change to an item (or to many) that is sent to the server.
 enum Change: Equatable {
   case read(Int64, Bool)
   case starred(Int64, Bool)
   case position(Int64, Int)
   /// The whole Up Next queue, in order.
   case queue([Int64])
+  /// Mark all as read, for a list.
+  case markAll(MarkRead)
 }
 
 /// Changes made while the server couldn't be reached, kept on disk and sent
@@ -23,6 +25,9 @@ struct Outbox: Codable, Equatable {
   /// The latest Up Next queue, sent after the rest: the server takes items
   /// marked read out of it.
   var queue: [Int64]?
+  /// Lists marked read, sent first: what was done to their items after that
+  /// comes after it. `nil` in files from before they were kept.
+  private(set) var markAll: [MarkRead]?
   /// When each change was made, in Unix seconds, by `key`. `nil` in files from
   /// before it was kept.
   private var times: [String: Int64]?
@@ -33,6 +38,8 @@ struct Outbox: Codable, Equatable {
     case .starred(let id, _): "starred \(id)"
     case .position(let id, _): "position \(id)"
     case .queue: "queue"
+    // These have their time themselves.
+    case .markAll: "markAll"
     }
   }
 
@@ -48,10 +55,15 @@ struct Outbox: Codable, Equatable {
     return item
   }
 
-  var isEmpty: Bool { read.isEmpty && starred.isEmpty && positions.isEmpty && queue == nil }
+  var isEmpty: Bool {
+    read.isEmpty && starred.isEmpty && positions.isEmpty && queue == nil && !hasMarkAll
+  }
+
+  var hasMarkAll: Bool { !(markAll ?? []).isEmpty }
 
   var changes: [Change] {
-    read.map { .read($0.key, $0.value) }
+    (markAll ?? []).map { .markAll($0) }
+      + read.map { .read($0.key, $0.value) }
       + starred.map { .starred($0.key, $0.value) }
       + positions.map { .position($0.key, $0.value) }
       + (queue.map { [Change.queue($0)] } ?? [])
@@ -59,6 +71,10 @@ struct Outbox: Codable, Equatable {
 
   /// Keeps `change` to send later, replacing any earlier one of its kind.
   mutating func add(_ change: Change, at time: Date = Date()) {
+    if case .markAll(let list) = change {
+      if !(markAll ?? []).contains(list) { markAll = (markAll ?? []) + [list] }
+      return
+    }
     times = times ?? [:]
     times?[Self.key(change)] = Int64(time.timeIntervalSince1970)
     switch change {
@@ -66,6 +82,7 @@ struct Outbox: Codable, Equatable {
     case .starred(let id, let value): starred[id] = value
     case .position(let id, let value): positions[id] = value
     case .queue(let ids): queue = ids
+    case .markAll: break
     }
   }
 
@@ -78,6 +95,15 @@ struct Outbox: Codable, Equatable {
     case .starred(let id, _): starred[id] = nil
     case .position(let id, _): positions[id] = nil
     case .queue: queue = nil
+    case .markAll(let list): markAll?.removeAll { $0 == list }
+    }
+  }
+
+  /// Forgets whether these items were read, if that was set by `time` (Unix
+  /// seconds): they have been marked read with the rest of a list since.
+  mutating func forgetRead(_ ids: Set<Int64>, until time: Int64) {
+    for (id, value) in read where ids.contains(id) {
+      if self.time(of: .read(id, value)) ?? 0 <= time { supersede(with: .read(id, value)) }
     }
   }
 
@@ -96,6 +122,7 @@ extension APIClient {
     case .starred(let id, let value): try await setStarred(id, value, at: at)
     case .position(let id, let value): try await setPosition(id, value, at: at)
     case .queue(let ids): try await setQueue(ids, at: at)
+    case .markAll(let list): _ = try await markRead(list)
     }
   }
 }

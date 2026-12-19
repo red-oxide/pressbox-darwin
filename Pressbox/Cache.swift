@@ -57,7 +57,14 @@ enum Cache {
     if outbox.isEmpty {
       try? FileManager.default.removeItem(at: outboxURL)
     } else {
-      write(outbox, to: outboxURL)
+      // At once, so a later version can't be overtaken by this one. Not
+      // completeFileProtection, as for the cache: positions are saved while an
+      // episode plays with the device locked, and iOS can start the app then.
+      guard let data = try? JSONEncoder().encode(outbox) else { return }
+      try? FileManager.default.createDirectory(
+        at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try? data.write(
+        to: outboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
   }
 

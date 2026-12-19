@@ -33,6 +33,18 @@ With pressbox 26.1.0 or later on the server (older ones work as before):
 And with any server:
 
 - Mark All as Read leaves items that arrived after the list was shown unread.
+- Changes are no longer lost when the server can't take them: with its VPN
+  (Tailscale, say) off, while it restarts, or after it revoked this device.
+  They are kept and sent later, and only dropped if the server refuses them.
+  They are also kept while the device is locked.
+- Mark All as Read is kept while offline, too. With pressbox 26.1.0 or later,
+  items marked unread after it stay unread.
+- With the server's name not found, as with its VPN off, the app says it is
+  offline instead of showing an error.
+- The position in an episode is saved when a call, Siri or an alarm interrupts
+  it, and when headphones are unplugged or disconnect.
+- Downloads under way aren't started a second time when iOS wakes the app to
+  refresh.
 - The app shows the server's reason when it refuses something. When pairing is
   turned off it says how to get a token instead.
 - A demo, for trying pressbox without a server: Try the Demo, on the first

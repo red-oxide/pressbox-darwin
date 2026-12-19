@@ -61,8 +61,11 @@ struct MarkRead: Codable, Equatable {
   var media: Bool?
   /// Only this item and older ones, so any that arrived since stay unread.
   var from: Int64?
+  /// When this was done, in Unix seconds: items marked unread since stay unread
+  /// (pressbox 26.1 on).
+  var at: Int64?
 
-  init(source: Source, media: Bool?, from: Int64? = nil) {
+  init(source: Source, media: Bool?, from: Int64? = nil, at: Int64? = nil) {
     switch source {
     case .feed(let id): feed = id
     case .tag(let tag): self.tag = tag
@@ -70,5 +73,6 @@ struct MarkRead: Codable, Equatable {
     }
     self.media = media
     self.from = from
+    self.at = at
   }
 }
