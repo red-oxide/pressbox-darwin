@@ -80,7 +80,9 @@ jobs:
           echo "Runtime: $runtime_id; device type: $device_type"
           [ "$runtime_id" != null ] \
             || { echo "::error::no iOS runtime supports $device_type"; exit 1; }
-          simulator=$(xcrun simctl create "Screenshots" "$device_type" "$runtime_id")
+          # Named like a phone: the app shows the name as the device's, in the
+          # pairing screenshot.
+          simulator=$(xcrun simctl create "iPhone" "$device_type" "$runtime_id")
           echo "Simulator: $simulator"
           echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
 
