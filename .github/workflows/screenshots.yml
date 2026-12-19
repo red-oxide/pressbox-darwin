@@ -83,6 +83,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Take the screenshots
+        # A hang fails this step (not the whole job), so the test results
+        # still get uploaded.
+        timeout-minutes: 20
         run: |
           mkdir screenshots
           for appearance in light dark; do
@@ -110,7 +113,9 @@ jobs:
               -scheme PressboxScreenshots \
               -destination "id=$SIMULATOR" \
               -derivedDataPath build \
-              -resultBundlePath "results-$appearance.xcresult"
+              -resultBundlePath "results-$appearance.xcresult" \
+              -test-timeouts-enabled YES \
+              -maximum-test-execution-time-allowance 600
 
             kill "$demo"
             wait "$demo" || true
@@ -130,7 +135,7 @@ jobs:
       # The test results (with each screenshot attached, and the failure) and
       # the demo server's logs, to see what went wrong.
       - name: Upload the test results
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
