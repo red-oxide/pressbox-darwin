@@ -3,10 +3,11 @@
 
 import XCTest
 
-/// The website's iPhone screenshots (red-oxide/pressbox#59), taken against
-/// pressbox's demo server (`demo/demo.py` there: made-up feeds on
-/// http://127.0.0.1:8470, token `demo-token`). The Screenshots workflow runs
-/// it once per appearance, from a fresh install.
+/// The website's iPhone screenshots (red-oxide/pressbox#59). Pairing needs a
+/// server to hand out a code: pressbox's demo server (`demo/demo.py` there, on
+/// http://127.0.0.1:8470). The rest is the app's own demo (Try the Demo),
+/// which has the same made-up feeds. The Screenshots workflow runs it once per
+/// appearance, from a fresh install.
 ///
 /// Each screenshot is written to `$SCREENSHOTS_DIR/<name>-$SCREENSHOTS_SUFFIX.png`
 /// (xcodebuild passes them in as `TEST_RUNNER_SCREENSHOTS_DIR` and
@@ -14,7 +15,6 @@ import XCTest
 @MainActor
 final class Screenshots: XCTestCase {
   static let server = "http://127.0.0.1:8470"
-  static let token = "demo-token"
   static let episode = "Episode 42: Building a bullpen"
   /// How long to wait for the app or the server.
   static let timeout: TimeInterval = 30
@@ -25,7 +25,7 @@ final class Screenshots: XCTestCase {
     continueAfterFailure = false
   }
 
-  func testScreenshots() throws {
+  func testScreenshots() {
     app.launch()
 
     // A fresh install opens on Settings, to connect.
@@ -43,18 +43,13 @@ final class Screenshots: XCTestCase {
     screenshot("iphone-pairing")
     app.buttons["Cancel"].tap()
 
-    // Connect with the demo token instead.
-    app.buttons["Use a token instead"].tap()
-    let tokenField = app.secureTextFields["Token from pressboxctl add-device"]
-    XCTAssert(tokenField.waitForExistence(timeout: Self.timeout))
-    tokenField.tap()
-    tokenField.typeText(Self.token + "\n")
-    app.buttons["Use Token"].tap()
+    // The rest from the app's demo: its feeds are the demo server's, and
+    // its audio is a file, so playback doesn't depend on streaming.
+    app.buttons["Try the Demo"].tap()
 
-    // Connected, Settings shows the server instead. It doesn't always close
-    // by itself, so close it, and wait until it's gone: the feed list behind
-    // it answers queries, but taps would land on the sheet.
-    // Done is enabled once it's connected.
+    // In the demo, Settings closes by itself, but not always: close it, and
+    // wait until it's gone (the feed list behind it answers queries, but
+    // taps would land on the sheet). Done is enabled once it's connected.
     let done = app.buttons["Done"].firstMatch
     let enabled = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "isEnabled == true"), object: done)
@@ -75,18 +70,18 @@ final class Screenshots: XCTestCase {
     settle()
     screenshot("iphone-items")
 
-    // Play the episode, then open the player from the mini player at the
-    // bottom (the lowest of the episode's titles on screen).
+    // Play the episode, then open the player. An episode's page has no mini
+    // player (it would repeat the page): the player is in More, as Now
+    // Playing.
     episode.tap()
     let play = app.buttons["Play"].firstMatch
     XCTAssert(play.waitForExistence(timeout: Self.timeout))
     play.tap()
     XCTAssert(app.buttons["Pause"].firstMatch.waitForExistence(timeout: Self.timeout))
-    let titles = app.staticTexts.matching(NSPredicate(format: "label == %@", Self.episode))
-      .allElementsBoundByIndex
-    let miniPlayer = try XCTUnwrap(
-      titles.filter(\.isHittable).max { $0.frame.minY < $1.frame.minY })
-    miniPlayer.tap()
+    app.buttons["More"].firstMatch.tap()
+    let nowPlaying = app.buttons["Now Playing"].firstMatch
+    XCTAssert(nowPlaying.waitForExistence(timeout: Self.timeout))
+    nowPlaying.tap()
     XCTAssert(app.buttons["Stop"].waitForExistence(timeout: Self.timeout))
     // A few seconds in: past the start, into the first chapter.
     sleep(5)
