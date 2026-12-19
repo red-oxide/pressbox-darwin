@@ -145,6 +145,8 @@ final class Store {
   var isConfigured: Bool {
     !server.trimmingCharacters(in: .whitespaces).isEmpty && !token.isEmpty
   }
+  /// The demo's sample feeds (see Demo), not a server of one's own.
+  var isDemo: Bool { Demo.isDemo(server) }
   /// Every unread item, news and podcasts alike: the app icon's badge and
   /// the widgets.
   var totalUnread: Int { feeds.filter { !$0.isArchived }.reduce(0) { $0 + $1.unread } }
@@ -628,8 +630,21 @@ final class Store {
     if articles[id] != nil { change(&articles[id]!) }
   }
 
+  /// Starts the demo: sample feeds and a podcast from inside the app, for
+  /// trying pressbox (and for App Review) without a server.
+  func startDemo() async {
+    server = Demo.server
+    token = Demo.token
+    await reload()
+  }
+
   func forget() {
     playback.discard()
+    // Leaving the demo: back to an empty address to connect to.
+    if isDemo {
+      server = ""
+      serverVersion = nil
+    }
     token = ""
     me = nil
     feeds = []
