@@ -1,9 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Chris Palmer <chris@red-oxide.org>
 # SPDX-License-Identifier: MPL-2.0
 
-# Screenshots of the app in the iOS Simulator, in light and dark, uploaded as
-# the run's artifact. Run it by hand from the Actions tab (or
-# `gh workflow run screenshots.yml`).
+# The website's iPhone screenshots (red-oxide/pressbox#59): iphone-pairing,
+# iphone-items and iphone-player, each -light and -dark, compressed and
+# uploaded as the run's `screenshots` artifact for site/static/screenshots/.
+# The PressboxScreenshots UI test takes them against pressbox's demo server
+# (its demo/demo.py: made-up feeds, nothing personal). Run it by hand from
+# the Actions tab (or `gh workflow run screenshots.yml`).
 name: Screenshots
 
 on:
@@ -16,13 +19,40 @@ jobs:
   screenshots:
     name: screenshots (iOS Simulator)
     runs-on: xcode-27
+    # A whole run takes about 25 minutes; stop a hung xcodebuild well before
+    # the 6-hour default.
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Checkout pressbox
+        uses: actions/checkout@v7
+        with:
+          repository: red-oxide/pressbox
+          path: pressbox-server
+
+      - name: Install Rust
+        run: |
+          if ! command -v cargo > /dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Cache the pressboxd build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            pressbox-server/target
+          key: pressboxd-${{ runner.os }}-${{ hashFiles('pressbox-server/Cargo.lock') }}
+
+      - name: Build pressboxd
+        run: cargo build --release --locked -p pressboxd --manifest-path pressbox-server/Cargo.toml
+
+      - name: Install XcodeGen and oxipng
+        run: brew install xcodegen oxipng
 
       - name: Generate the Xcode project
         run: xcodegen
@@ -42,31 +72,73 @@ jobs:
             --cellularMode active --cellularBars 4 \
             --batteryState charged --batteryLevel 100
 
-      - name: Build
+      - name: Build the app and its UI test
         run: |
-          xcodebuild build \
+          xcodebuild build-for-testing \
             -project Pressbox.xcodeproj \
-            -scheme Pressbox \
+            -scheme PressboxScreenshots \
             -destination "id=$SIMULATOR" \
             -configuration Debug \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Take the screenshots
+        # A hang fails this step (not the whole job), so the test results
+        # still get uploaded.
+        timeout-minutes: 20
         run: |
-          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/Pressbox.app
           mkdir screenshots
           for appearance in light dark; do
+            # A fresh demo server each time (it keeps what the app did, like
+            # the episode's position, in a throwaway database), and a fresh
+            # install.
+            python3 pressbox-server/demo/demo.py pressbox-server/target/release/pressboxd \
+              > "demo-$appearance.log" 2>&1 &
+            demo=$!
+            for _ in $(seq 120); do
+              grep -q 'pressbox demo:' "demo-$appearance.log" && break
+              sleep 1
+            done
+            grep -q 'pressbox demo:' "demo-$appearance.log" \
+              || { cat "demo-$appearance.log"; exit 1; }
+
+            xcrun simctl uninstall "$SIMULATOR" org.red-oxide.pressbox || true
+            xcrun simctl keychain "$SIMULATOR" reset
             xcrun simctl ui "$SIMULATOR" appearance "$appearance"
-            xcrun simctl terminate "$SIMULATOR" org.red-oxide.pressbox || true
-            xcrun simctl launch "$SIMULATOR" org.red-oxide.pressbox
-            # Time to draw its first screen.
-            sleep 5
-            xcrun simctl io "$SIMULATOR" screenshot "screenshots/launch-$appearance.png"
+
+            TEST_RUNNER_SCREENSHOTS_DIR="$PWD/screenshots" \
+            TEST_RUNNER_SCREENSHOTS_SUFFIX="$appearance" \
+            xcodebuild test-without-building \
+              -project Pressbox.xcodeproj \
+              -scheme PressboxScreenshots \
+              -destination "id=$SIMULATOR" \
+              -derivedDataPath build \
+              -resultBundlePath "results-$appearance.xcresult" \
+              -test-timeouts-enabled YES \
+              -maximum-test-execution-time-allowance 600
+
+            kill "$demo"
+            wait "$demo" || true
           done
+
+      - name: Compress the screenshots
+        run: |
+          oxipng -o max --strip safe screenshots/*.png
+          ls -l screenshots
 
       - name: Upload the screenshots
         uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: screenshots/
+
+      # The test results (with each screenshot attached, and the failure) and
+      # the demo server's logs, to see what went wrong.
+      - name: Upload the test results
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: |
+            results-*.xcresult
+            demo-*.log
