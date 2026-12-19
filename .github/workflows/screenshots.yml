@@ -63,24 +63,23 @@ jobs:
       - name: Pick a simulator
         run: |
           xcrun simctl shutdown all || true
-          # A new iPhone on the newest iOS runtime, to match Xcode's SDK: the
-          # image only has iPhones on an older runtime, and launching the
-          # test runner on one of those hung.
-          runtime=$(xcrun simctl list runtimes available --json | jq -c '
-            [.runtimes[] | select(.platform == "iOS")]
-            | sort_by(.version | split(".") | map(tonumber)) | last')
-          runtime_id=$(jq -r .identifier <<< "$runtime")
           # The same model as the image's iPhone 18 Pro (the website's
           # screenshots are of that), and nothing else: another model can lay
           # the app out differently, without the buttons the test taps.
           device_type=$(xcrun simctl list devices available --json | jq -r '
             [.devices[][] | select(.name == "iPhone 18 Pro")][0].deviceTypeIdentifier')
+          # A new one on the newest iOS runtime that has that model, to match
+          # Xcode's SDK: the image only has one on an older runtime, and
+          # launching the test runner on it hung. (Some runtimes are for one
+          # new model only, so pick by model, not just by version.)
+          runtime_id=$(xcrun simctl list runtimes available --json \
+            | jq -r --arg t "$device_type" '
+              [.runtimes[] | select(.platform == "iOS")
+                | select(any(.supportedDeviceTypes[]; .identifier == $t))]
+              | sort_by(.version | split(".") | map(tonumber)) | last.identifier')
           echo "Runtime: $runtime_id; device type: $device_type"
-          jq -e --arg t "$device_type" \
-            'any(.supportedDeviceTypes[]; .identifier == $t)' <<< "$runtime" > /dev/null \
-            || { echo "::error::$runtime_id doesn't support $device_type"; \
-                 jq -r '.supportedDeviceTypes[] | "\(.identifier)  \(.name)"' <<< "$runtime"; \
-                 exit 1; }
+          [ "$runtime_id" != null ] \
+            || { echo "::error::no iOS runtime supports $device_type"; exit 1; }
           simulator=$(xcrun simctl create "Screenshots" "$device_type" "$runtime_id")
           echo "Simulator: $simulator"
           echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
