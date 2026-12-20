@@ -15,6 +15,8 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+## [26.1.0] - 2026-12-20
+
 With pressbox 26.1.0 or later on the server (older ones work as before):
 
 - Lists follow the server while the app is open: new items, and what you read,
@@ -202,4 +204,5 @@ Store.
   and runs the Linux tests with Swift 6.4, the same compiler.
 
 [26.0.0]: https://github.com/red-oxide/pressbox-darwin/releases/tag/v26.0.0
-[unreleased]: https://github.com/red-oxide/pressbox-darwin/compare/v26.0.0...HEAD
+[26.1.0]: https://github.com/red-oxide/pressbox-darwin/releases/tag/v26.1.0
+[unreleased]: https://github.com/red-oxide/pressbox-darwin/compare/v26.1.0...HEAD
