@@ -19,8 +19,8 @@ settings:
     # Calendar versions, YY.MINOR.PATCH (see CHANGELOG.md). The build number
     # is the same as digits, MINOR and PATCH three each (26.1.2 is 26001002),
     # so it always increases, and is above the old YYYYMMPP build numbers.
-    MARKETING_VERSION: "26.0.0"
-    CURRENT_PROJECT_VERSION: "26000000"
+    MARKETING_VERSION: "26.1.0"
+    CURRENT_PROJECT_VERSION: "26001000"
     # Set your team here or in Xcode's Signing & Capabilities tab.
     DEVELOPMENT_TEAM: "NNK6LS7D28"
 targets:
