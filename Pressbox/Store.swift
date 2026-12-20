@@ -12,6 +12,10 @@ import UserNotifications
 @MainActor
 @Observable
 final class Store {
+  /// The one store: the iPhone's window and CarPlay's screens come and go apart
+  /// from each other.
+  static let shared = Store()
+
   nonisolated static let refreshTaskID = "org.red-oxide.pressbox.refresh"
 
   var feeds: [Feed] = []
@@ -237,6 +241,7 @@ final class Store {
 
   func item(_ id: Int64) -> Item? {
     items.first { $0.id == id } ?? articles[id] ?? queue.first { $0.id == id }
+      ?? Downloads.shared.episodes[id]
   }
 
   /// Runs a request, showing any error instead of throwing it.
@@ -635,6 +640,7 @@ final class Store {
     for i in items.indices where items[i].id == id { change(&items[i]) }
     for i in queue.indices where queue[i].id == id { change(&queue[i]) }
     if articles[id] != nil { change(&articles[id]!) }
+    Downloads.shared.update(id, change)
   }
 
   /// Starts the demo: sample feeds and a podcast from inside the app, for

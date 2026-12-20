@@ -23,6 +23,9 @@ final class Downloads {
 
   /// Saved episodes, by item id.
   private(set) var saved: [Int64: Download] = [:]
+  /// The saved episodes and those on their way, without their text, so they can
+  /// be listed without a connection.
+  private(set) var episodes: [Int64: Item] = [:]
   /// Downloads under way: their progress, 0 to 1.
   private(set) var progress: [Int64: Double] = [:]
   /// Downloads that failed, and why.
@@ -62,6 +65,7 @@ final class Downloads {
     saved = Self.loadIndex()
     // Drop entries whose file is gone (deleted by hand, or the OS).
     saved = saved.filter { FileManager.default.fileExists(atPath: Self.url(of: $0.value).path) }
+    episodes = Self.loadEpisodes()
     reconnecting = Task { @MainActor in await self.reconnect() }
   }
 
@@ -105,6 +109,7 @@ final class Downloads {
     guard let enclosure = DownloadFiles.enclosure(of: item, video: video),
       let url = URL(string: enclosure.url)
     else { return }
+    remember([item])
     if let existing = saved[item.id], existing.kind == kind || kind == .audio { return }
     if let current = tasks[item.id] {
       if current.info.kind == kind || kind == .audio { return }
@@ -155,6 +160,7 @@ final class Downloads {
     tasks.removeValue(forKey: id)?.task.cancel()
     progress[id] = nil
     failures[id] = nil
+    if episodes.removeValue(forKey: id) != nil { saveEpisodes() }
     if let download = saved.removeValue(forKey: id) {
       try? FileManager.default.removeItem(at: Self.url(of: download))
       saveIndex()
@@ -176,6 +182,7 @@ final class Downloads {
     let wanted = unread.filter { Self.canDownload($0) }.prefix(Self.automaticLimit)
     let wantedIDs = Set(wanted.map(\.id))
     let unreadIDs = Set(unread.map(\.id))
+    remember(unread.filter { saved[$0.id] != nil || tasks[$0.id] != nil })
     // Automatic downloads no longer among the newest unread.
     for (id, entry) in tasks where entry.info.automatic && !wantedIDs.contains(id) { remove(id) }
     for download in saved.values where download.automatic && !wantedIDs.contains(download.id) {
@@ -184,7 +191,8 @@ final class Downloads {
     // Ones asked for: gone once read, here or anywhere else.
     for download in saved.values where !download.automatic && !unreadIDs.contains(download.id) {
       do {
-        if try await api.item(download.id).read { remove(download.id) }
+        let item = try await api.item(download.id)
+        if item.read { remove(item.id) } else { remember([item]) }
       } catch APIError.notFound {
         remove(download.id)
       } catch {
@@ -286,6 +294,39 @@ final class Downloads {
   private static var indexURL: URL {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
       .appending(path: "pressbox-downloads.json")
+  }
+
+  private static var episodesURL: URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+      .appending(path: "pressbox-downloaded-episodes.json")
+  }
+
+  private static func loadEpisodes() -> [Int64: Item] {
+    guard let data = try? Data(contentsOf: episodesURL),
+      let list = try? JSONDecoder().decode([Item].self, from: data)
+    else { return [:] }
+    return Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+  }
+
+  private func saveEpisodes() {
+    guard let data = try? JSONEncoder().encode(Array(episodes.values)) else { return }
+    try? data.write(to: Self.episodesURL, options: .atomic)
+  }
+
+  private func remember(_ items: [Item]) {
+    let before = episodes
+    for var item in items {
+      item.content = nil
+      episodes[item.id] = item
+    }
+    if episodes != before { saveEpisodes() }
+  }
+
+  /// A saved episode was read, starred or played further.
+  func update(_ id: Int64, _ change: (inout Item) -> Void) {
+    guard var item = episodes[id] else { return }
+    change(&item)
+    remember([item])
   }
 
   private static func loadIndex() -> [Int64: Download] {

@@ -74,6 +74,7 @@ extension Store {
     latestUnread = Array(latestUnread.filter { !$0.read }.prefix(8))
     for new in changes.items {
       if let old = articles[new.id] { articles[new.id] = old.updated(to: new) }
+      Downloads.shared.update(new.id) { $0 = new }
       if new.read { dropDownload(new.id) }
     }
     if counts { feeds = try await api.feeds() }

@@ -62,8 +62,9 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.news
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-        # The App Group shared with the widgets.
-        CODE_SIGN_ENTITLEMENTS: Config/iOS.entitlements
+        # The App Group shared with the widgets, and CarPlay, which the widgets
+        # may not have: Apple grants it per app.
+        CODE_SIGN_ENTITLEMENTS: Config/Pressbox.entitlements
     info:
       path: Pressbox/Info.plist
       properties:
@@ -82,6 +83,15 @@ targets:
           - CFBundleURLName: org.red-oxide.pressbox
             CFBundleURLSchemes: [pressbox]
         BGTaskSchedulerPermittedIdentifiers: [org.red-oxide.pressbox.refresh]
+        # CarPlay's screens (Pressbox/CarPlay.swift). The iPhone's window isn't
+        # listed: SwiftUI makes it.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         # Only standard HTTPS, which is exempt from export compliance, so
         # TestFlight doesn't ask about encryption on every build.
         ITSAppUsesNonExemptEncryption: false

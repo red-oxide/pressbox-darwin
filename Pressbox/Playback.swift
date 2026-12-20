@@ -173,11 +173,7 @@ final class Playback {
     guard item != nil else { return }
     let now = player.currentTime()
     if !isLoading, now.isNumeric { position = now.seconds }
-    let task = UIApplication.shared.beginBackgroundTask(withName: "Save position")
-    Task { @MainActor in
-      await self.save()
-      UIApplication.shared.endBackgroundTask(task)
-    }
+    save()
   }
 
   private static func skipChoice(_ seconds: Int, else fallback: Double) -> Double {
@@ -401,7 +397,7 @@ final class Playback {
       await finish()
       return
     }
-    await save()
+    save()
     teardown()
   }
 
@@ -425,13 +421,9 @@ final class Playback {
     // Going on to the next episode, keep the audio session: iOS may not let
     // a backgrounded app activate it again.
     teardown(deactivate: next == nil)
-    guard let next else {
-      await store?.finished(item)
-      return
-    }
-    // Start the next one first: marking this one done waits on the network.
-    Task { await store?.finished(item) }
-    await play(next)
+    // Marking it done waits on the network; what plays next doesn't.
+    inBackground("Finish episode") { await $0.finished(item) }
+    if let next { await play(next) }
   }
 
   private func teardown(deactivate: Bool = true) {
@@ -463,17 +455,30 @@ final class Playback {
     }
     if player.timeControlStatus == .paused { noticePause() } else { isPlaying = true }
     if abs(Int(position) - saved) >= Self.saveEvery {
-      Task { await save() }
+      save()
     }
     updateNowPlaying()
   }
 
-  private func save() async {
+  /// Keeps the position, and sends it to the server without waiting for it:
+  /// what plays next shouldn't, least of all when it can't be reached.
+  private func save() {
     guard let item else { return }
     let at = Int(max(0, position))
     guard at != saved else { return }
     saved = at
-    await store?.savePosition(item, at)
+    inBackground("Save position") { await $0.savePosition(item, at) }
+  }
+
+  /// Does something with the store that iOS should let finish if the app is
+  /// about to be suspended.
+  private func inBackground(_ name: String, _ work: @escaping @MainActor (Store) async -> Void) {
+    guard let store else { return }
+    let task = UIApplication.shared.beginBackgroundTask(withName: name)
+    Task { @MainActor in
+      await work(store)
+      UIApplication.shared.endBackgroundTask(task)
+    }
   }
 
   // MARK: Now Playing and remote commands
@@ -518,7 +523,15 @@ final class Playback {
   private func setUpRemoteCommands() {
     let center = MPRemoteCommandCenter.shared()
     center.playCommand.addTarget { [weak self] _ in
-      MainActor.assumeIsolated { self?.resume() }
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        if self.item != nil {
+          self.resume()
+        } else {
+          // Nothing loaded yet: a car's play button just after connecting, say.
+          Task { @MainActor in await self.store?.togglePlayback() }
+        }
+      }
       return .success
     }
     center.pauseCommand.addTarget { [weak self] _ in

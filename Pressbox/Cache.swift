@@ -23,6 +23,13 @@ enum Cache {
   private static var url: URL? { file("pressbox-cache.json") }
   private static var outboxURL: URL? { file("pressbox-outbox.json") }
 
+  /// Readable once the device has been unlocked since it started, like the
+  /// token, not only while it is unlocked: an episode plays, and CarPlay and the
+  /// widgets start the app, with the device locked.
+  private static let options: Data.WritingOptions = [
+    .atomic, .completeFileProtectionUntilFirstUserAuthentication,
+  ]
+
   private static func file(_ name: String) -> URL? {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
       .appendingPathComponent(name)
@@ -57,14 +64,12 @@ enum Cache {
     if outbox.isEmpty {
       try? FileManager.default.removeItem(at: outboxURL)
     } else {
-      // At once, so a later version can't be overtaken by this one. Not
-      // completeFileProtection, as for the cache: positions are saved while an
-      // episode plays with the device locked, and iOS can start the app then.
+      // At once, so a later version can't be overtaken by this one.
       guard let data = try? JSONEncoder().encode(outbox) else { return }
       try? FileManager.default.createDirectory(
         at: outboxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
       try? data.write(
-        to: outboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        to: outboxURL, options: options)
     }
   }
 
@@ -74,7 +79,7 @@ enum Cache {
         try FileManager.default.createDirectory(
           at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(value)
-        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        try data.write(to: url, options: options)
       } catch {
         // A cache that fails to save is not worth bothering the user about.
       }
