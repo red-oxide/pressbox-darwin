@@ -5,7 +5,7 @@ import SwiftUI
 
 @main
 struct PressboxApp: App {
-  @State private var store = Store()
+  @State private var store = Store.shared
 
   var body: some Scene {
     WindowGroup {

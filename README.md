@@ -120,6 +120,26 @@ through the iPhone, over WatchConnectivity.
 
 Settings › Apple Watch (shown when a watch has the app) turns the copying off.
 
+### CarPlay
+
+In the car, pressbox has your podcasts, not the news:
+
+- **Up Next**: the episode you were playing first, then the queue.
+- **Podcasts**: each podcast's newest episodes. Podcasts with unplayed ones come
+  first, since some cars only show the start of a list while driving.
+- **Downloaded**: episodes saved on the iPhone.
+
+Choosing an episode plays it from where it was left and opens Now Playing, with
+the skip lengths from Settings, the speed, the chapters when it has them, and Up
+Next. Tap the podcast's name there for its other episodes. Saved videos play
+their sound.
+
+Audio streams from the podcast's own host, so it plays without reaching your
+server; with its VPN off, the lists are as the app last saw them, and positions
+are sent later. Downloaded episodes, marked with a filled arrow, need no
+connection at all. CarPlay works with the iPhone locked, also with **Require
+Face ID** on.
+
 ### Siri, Shortcuts and Control Center
 
 "Play or pause pressbox", "Pause pressbox", "Play Up Next in pressbox", "Skip

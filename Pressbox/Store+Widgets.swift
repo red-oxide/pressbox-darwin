@@ -58,6 +58,15 @@ extension Store {
     await playback.play(episode, autoplay: false)
   }
 
+  /// Moves the episode loaded (paused) to where it was stopped on another
+  /// device, once the server has said.
+  func catchUpPlayback() {
+    guard let loaded = playback.item, !playback.isPlaying, let item = item(loaded.id),
+      abs(Double(item.resumeAt) - playback.position) > 1
+    else { return }
+    playback.seek(to: Double(item.resumeAt))
+  }
+
   /// The widget's button: pauses or resumes the episode last played, or
   /// plays the first in Up Next.
   func togglePlayback() async {

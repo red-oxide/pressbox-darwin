@@ -15,6 +15,18 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+- CarPlay: Up Next, your podcasts and the downloaded episodes, with Now Playing
+  for skipping, speed and chapters. It works with the iPhone locked.
+- Episodes start right away when the server can't be reached. Changing episodes
+  used to wait until saving the last one's position had failed.
+- Downloaded episodes keep their titles and artwork addresses, so they can be
+  listed without a connection.
+- A play button on headphones or in a car resumes the last episode when nothing
+  is loaded yet.
+- The saved lists and articles can be read once the iPhone has been unlocked
+  since it started, like the sign-in token, instead of only while it is
+  unlocked. CarPlay and the widgets start the app while it is locked.
+
 ## [26.1.0] - 2026-12-20
 
 With pressbox 26.1.0 or later on the server (older ones work as before):
