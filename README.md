@@ -5,7 +5,7 @@ SPDX-License-Identifier: MPL-2.0
 
 # pressbox-darwin
 
-The iPhone and Apple Watch apps for
+The iPhone, Apple Watch and Apple TV apps for
 [pressbox](https://github.com/red-oxide/pressbox), a self-hosted feed reader
 whose feeds and users are declared in NixOS. It reads from your pressbox server
 over its HTTP API (`/api/v1`) and shares read and starred state with the other
@@ -19,7 +19,7 @@ clients, such as the `pressbox` terminal reader.
 
 - iOS 27 or later on an iPhone. (iPad and Mac apps are planned; the repository
   is named for them.) The Apple Watch app needs watchOS 27, on a watch paired
-  with that iPhone.
+  with that iPhone. The Apple TV app needs tvOS 27.
 - A pressbox server, 26.0.0 or later, reachable over HTTPS. iOS only allows
   plain HTTP to local network addresses; `tailscale serve --bg 8470` on the
   server is the least work, and a reverse proxy with ACME works too.
@@ -139,6 +139,25 @@ server; with its VPN off, the lists are as the app last saw them, and positions
 are sent later. Downloaded episodes, marked with a filled arrow, need no
 connection at all. CarPlay works with the iPhone locked, also with **Require
 Face ID** on.
+
+### Apple TV
+
+The Apple TV app is for podcasts, and plays an episode's video when it has one.
+It pairs like the iPhone app, with a code to approve, and it can also take a
+token or try the demo. Your iPhone's keyboard can type the server address.
+
+- **Up Next**: the episode last played, then the queue.
+- **Podcasts**: each podcast's newest 50 episodes; podcasts with unplayed ones
+  first.
+
+Select an episode to play it from where it was left, in the system's player:
+swipe to skip, and the info panel has the chapters and the speed. Audio plays
+over the episode's artwork. Hold Select for Play Next, Up Next and Mark as
+Played. Positions are saved as it plays and finishing an episode marks it
+played and goes on to the next in Up Next, the same as on the iPhone.
+
+It streams and keeps nothing, so the server has to be reachable from the Apple
+TV: on your network, or with Tailscale installed on it too.
 
 ### Siri, Shortcuts and Control Center
 

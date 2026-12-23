@@ -26,6 +26,10 @@ build: project
 build-watch: project
     xcodebuild build -project Pressbox.xcodeproj -scheme PressboxWatch -destination 'generic/platform=watchOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO
 
+# Build the Apple TV app for the tvOS simulator, without signing (macOS)
+build-tv: project
+    xcodebuild build -project Pressbox.xcodeproj -scheme PressboxTV -destination 'generic/platform=tvOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO
+
 # Run the unit tests of Core/ with SwiftPM: no Xcode or simulator (Linux or macOS)
 test:
     swift test

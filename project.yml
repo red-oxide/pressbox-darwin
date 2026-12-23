@@ -8,6 +8,7 @@ options:
   deploymentTarget:
     iOS: "27.0"
     watchOS: "27.0"
+    tvOS: "27.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -155,6 +156,40 @@ targets:
         WKApplication: true
         # Episodes keep playing with the wrist down.
         UIBackgroundModes: [audio]
+  # The Apple TV app: podcasts and their videos, streamed from the server. Its
+  # own app with the iPhone app's bundle ID, so the two are one App Store
+  # purchase.
+  PressboxTV:
+    type: application
+    platform: tvOS
+    sources:
+      - TV
+      - Core
+      - path: Pressbox/Keychain.swift
+      - path: Pressbox/Events.swift
+      - path: Pressbox/PrivacyInfo.xcprivacy
+      # The Birdland colors.
+      - path: Pressbox/Assets.xcassets
+    # Its own scheme, to build it alone (`just build-tv`) and archive it.
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.red-oxide.pressbox
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: pressbox
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.news
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        # TV/Assets.xcassets: the layered icon and the Top Shelf images, made
+        # by assets/tv/render.sh.
+        ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: TV/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: pressbox connects to your feed server on the local network.
+        ITSAppUsesNonExemptEncryption: false
   PressboxTests:
     type: bundle.unit-test
     platform: auto

@@ -15,6 +15,11 @@ The app is versioned on its own; it talks to pressbox servers through API v1
 
 ## [Unreleased]
 
+- An Apple TV app (tvOS 27), for podcasts: Up Next and your podcasts as artwork,
+  playing the video when an episode has one, in the system's player with its
+  chapters and speeds. It saves positions, marks episodes played and plays on
+  through Up Next like the iPhone app, pairs with a code, and has the demo too.
+
 - CarPlay: Up Next, your podcasts and the downloaded episodes, with Now Playing
   for skipping, speed and chapters. It works with the iPhone locked.
 - Episodes start right away when the server can't be reached. Changing episodes
