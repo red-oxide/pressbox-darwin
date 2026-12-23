@@ -81,8 +81,8 @@ final class TVStore {
       try await body()
       errorMessage = nil
       isOffline = false
-    } catch where error.isCancellation {
-    } catch where error.isOffline {
+    } catch  where error.isCancellation {
+    } catch  where error.isOffline {
       isOffline = true
       errorMessage = nil
     } catch {
@@ -170,7 +170,7 @@ final class TVStore {
     do {
       try await api.submit(change)
       isOffline = false
-    } catch where error.isCancellation || error.isWorthRetrying {
+    } catch  where error.isCancellation || error.isWorthRetrying {
       isOffline = (error as? URLError) != nil
       return
     } catch {
@@ -191,7 +191,7 @@ final class TVStore {
     while let change = outbox.changes.first {
       do {
         try await api.submit(change, at: outbox.time(of: change))
-      } catch where error.isCancellation || error.isWorthRetrying {
+      } catch  where error.isCancellation || error.isWorthRetrying {
         return
       } catch {
         // Refused: drop it.
@@ -265,7 +265,7 @@ final class TVStore {
         }
         pairCode = nil
         pairStatus = "The code expired. Try again."
-      } catch where error.isCancellation {
+      } catch  where error.isCancellation {
       } catch APIError.refused(403, let reason) {
         pairCode = nil
         pairStatus =

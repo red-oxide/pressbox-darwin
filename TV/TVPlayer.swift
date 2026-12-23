@@ -195,7 +195,9 @@ final class TVPlayer {
         start: CMTime(seconds: chapter.start, preferredTimescale: 1000),
         end: CMTime(seconds: max(chapter.start, until), preferredTimescale: 1000))
       return AVTimedMetadataGroup(
-        items: [metadataItem(.commonIdentifierTitle, (chapter.title ?? "Chapter \(i + 1)") as NSString)],
+        items: [
+          metadataItem(.commonIdentifierTitle, (chapter.title ?? "Chapter \(i + 1)") as NSString)
+        ],
         timeRange: range)
     }
     playerItem.navigationMarkerGroups = [

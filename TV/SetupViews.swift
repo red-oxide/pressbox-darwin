@@ -36,8 +36,10 @@ struct SetupView: View {
         } else if let code = store.pairCode {
           VStack(alignment: .leading, spacing: 12) {
             Text(code).font(.system(size: 96, weight: .bold, design: .monospaced))
-            Text("Approve it on the server with `sudo pressboxctl approve \(code)`, or from a device that is already paired.")
-              .foregroundStyle(.secondary)
+            Text(
+              "Approve it on the server with `sudo pressboxctl approve \(code)`, or from a device that is already paired."
+            )
+            .foregroundStyle(.secondary)
           }
           Button("Cancel") { store.cancelPairing() }
         } else {
