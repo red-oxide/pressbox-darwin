@@ -23,6 +23,13 @@ SPDX-FileCopyrightText  = "2026 Chris Palmer <chris@red-oxide.org>"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 path                    = "Pressbox/AppIcon.icon/**"
 
+# The Apple TV app's icon layers and Top Shelf images, rendered from the same
+# shapes by assets/tv/render.sh, and their asset catalog.
+[[annotations]]
+SPDX-FileCopyrightText  = "2026 Chris Palmer <chris@red-oxide.org>"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+path                    = "TV/Assets.xcassets/**"
+
 # tack's vendored resolver (`tack init` writes it; its header carries only the
 # license).
 [[annotations]]

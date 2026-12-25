@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Chris Palmer <chris@red-oxide.org>
 # SPDX-License-Identifier: MPL-2.0
 
-# Signs the iOS app and uploads it to TestFlight. Signing is automatic and
+# Signs the iPhone app (with the Watch app in it) and the Apple TV app, and
+# uploads them to TestFlight. They share a bundle ID: the Apple TV one needs
+# the tvOS platform added to the app in App Store Connect first. Signing is automatic and
 # cloud-managed through an App Store Connect API key, so no certificate or
 # provisioning profile is kept in the repo or its secrets.
 #
@@ -35,8 +37,19 @@ concurrency:
 
 jobs:
   upload:
-    name: build and upload to TestFlight
+    name: upload ${{ matrix.name }} to TestFlight
     runs-on: xcode-27
+    strategy:
+      # One failing leaves the other's upload be.
+      fail-fast: false
+      matrix:
+        include:
+          - name: iPhone
+            scheme: Pressbox
+            platform: iOS
+          - name: Apple TV
+            scheme: PressboxTV
+            platform: tvOS
 
     steps:
       - name: Checkout repository
@@ -93,10 +106,10 @@ jobs:
           echo "Build number: $build"
           xcodebuild archive \
             -project Pressbox.xcodeproj \
-            -scheme Pressbox \
+            -scheme "${{ matrix.scheme }}" \
             -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Pressbox.xcarchive" \
+            -destination "generic/platform=${{ matrix.platform }}" \
+            -archivePath "$RUNNER_TEMP/${{ matrix.scheme }}.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
@@ -126,7 +139,7 @@ jobs:
           </plist>
           EOF
           xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/Pressbox.xcarchive" \
+            -archivePath "$RUNNER_TEMP/${{ matrix.scheme }}.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates \
