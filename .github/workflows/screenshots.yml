@@ -25,10 +25,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Checkout pressbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: red-oxide/pressbox
           path: pressbox-server
@@ -41,7 +41,7 @@ jobs:
           fi
 
       - name: Cache the pressboxd build
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -105,7 +105,7 @@ jobs:
           cat diagnostics/before-build.txt
 
       - name: Upload the runner's disk and memory
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagnostics-before-build
           path: diagnostics/
@@ -145,7 +145,7 @@ jobs:
           cat diagnostics/before-test.txt
 
       - name: Upload the runner's disk and memory again
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagnostics-before-test
           path: diagnostics/
@@ -235,7 +235,7 @@ jobs:
           ls -l screenshots
 
       - name: Upload the screenshots
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshots
           path: screenshots/
@@ -245,7 +245,7 @@ jobs:
       # the simulator's logs, to see what went wrong.
       - name: Upload the test results
         if: failure() || cancelled()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: |
